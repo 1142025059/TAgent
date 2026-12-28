@@ -41,6 +41,21 @@ cd C:\workwork\project\TAgent
 
 端口可改：`.\start.ps1 -Port 8011`。数据默认落在 `var/`（已在 `.gitignore` 中忽略），首次启动自动写入 4 个内置技能、2 个 MCP 示例与演示订单数据。
 
+### 桌面快捷启动与后台管理
+
+桌面有快捷方式「**TAgent 客服工作台**」（图标为 `tagent/web/tagent.ico`，蓝底「客」字）：双击后由 `wscript.exe` 静默执行 `launch.vbs` → `dev.bat start` 在后台拉起服务并轮询 `/api/health`，就绪后自动打开用户对话页 `http://127.0.0.1:8010/chat`；服务已在运行时不会重复启动，只打开页面。启动结果记录在 `var\launch.log`，启动失败会弹窗提示查看 `var\server.err.log`。
+
+命令行等价操作（日志在 `var\server.log` / `var\server.err.log`）：
+
+```powershell
+.\dev.bat start     # 后台启动（隐藏窗口，无热重载；改代码后执行 restart）
+.\dev.bat status    # 查看 PID、内存、当前模式与模型
+.\dev.bat stop      # 停止服务（按进程树结束）
+.\dev.bat restart   # 重启
+```
+
+`launch.vbs` 支持 `/noopen` 参数（`wscript launch.vbs /noopen`）只启动不打开浏览器，便于脚本化调用。
+
 ---
 
 ## 两种运行模式
