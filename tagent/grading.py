@@ -80,6 +80,20 @@ def grade_trace(trace: dict, skill: dict | None) -> dict:
                 )
             ],
         }
+    if trace.get("awaiting_slot"):
+        return {
+            "passed": None,
+            "score": None,
+            "checks": [
+                _check(
+                    "slot_filling",
+                    "路径规划",
+                    "信息不足先追问",
+                    "skip",
+                    "缺少必要的订单信息，本轮已向用户追问；用户补充后继续执行并统一评测",
+                )
+            ],
+        }
     if not skill:
         return {"passed": None, "score": None, "checks": []}
 
@@ -259,6 +273,7 @@ def trace_summary(trace: dict) -> dict:
         "status": trace.get("status"),
         "pending_confirmation": bool(trace.get("pending_confirmation")),
         "cancelled": bool(trace.get("cancelled")),
+        "awaiting_slot": bool(trace.get("awaiting_slot")),
         "latency_ms": trace.get("latency_ms", 0),
         "llm_rounds": trace.get("llm_rounds", 0),
         "tokens": trace.get("tokens") or {},

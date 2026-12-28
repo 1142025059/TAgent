@@ -241,7 +241,8 @@ def query_logistics(order_id: str | None = None) -> dict:
 
 def query_policy(topic: str = "") -> dict:
     """查询退换货 / 退款 / 运费 / 发票 / 价保等政策（支持一次询问多个主题）。"""
-    text = (topic or "").strip()
+    # 口语同义词归一：用户说“保价/退钱”，政策库里叫“价保/退款”
+    text = (topic or "").strip().replace("保价", "价保").replace("退钱", "退款")
     keys = [key for key in POLICIES if key in text]
     if len(keys) == 1:
         key = keys[0]
@@ -402,6 +403,8 @@ class ToolSpec:
     params: list[ToolParam] = field(default_factory=list)
     handler: Callable[..., dict] = None  # type: ignore[assignment]
     write: bool = False
+    # 这些参数“至少提供一个”即可（例如 query_order 的 order_id / phone 二选一）
+    any_of: tuple[str, ...] = ()
 
 
 BUILTIN_TOOLS: dict[str, ToolSpec] = {
@@ -414,6 +417,7 @@ BUILTIN_TOOLS: dict[str, ToolSpec] = {
             ToolParam("phone", "string", False, "下单手机号或手机后四位"),
         ],
         handler=query_order,
+        any_of=("order_id", "phone"),
     ),
     "query_logistics": ToolSpec(
         id="query_logistics",

@@ -656,6 +656,7 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
   function checksBadge(trace) {
     if (!trace) return '';
     if (trace.pending_confirmation) return '<span class="badge warn">待确认</span>';
+    if (trace.awaiting_slot) return '<span class="badge warn">待补充信息</span>';
     const c = trace.checks;
     if (!c || c.passed === null || c.passed === undefined) return '';
     return c.passed ? '<span class="badge ok">评测通过</span>' : '<span class="badge bad">评测未通过</span>';
@@ -850,6 +851,7 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
         tool_calls: data.tool_calls || [],
         checks: data.checks || null,
         pending_confirmation: !!data.pending_confirmation,
+        awaiting_slot: !!data.awaiting_slot,
       },
     };
     state.messages.push(msg);
@@ -955,7 +957,7 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
     const type = ev.type;
     switch (type) {
       case 'route': {
-        const actionText = { run: '路由', confirm: '确认上一轮操作', cancel: '取消上一轮操作', clarify: '未命中技能' }[d.action] || '路由';
+        const actionText = { run: '路由', confirm: '确认上一轮操作', cancel: '取消上一轮操作', clarify: '澄清追问' }[d.action] || '路由';
         return '<b>' + actionText + '</b>' + (d.skill_name ? ' → <code>' + esc(d.skill_name) + '</code>' : '') + (d.reason ? ' <span style="color:var(--muted)">· ' + esc(d.reason) + '</span>' : '');
       }
       case 'step_start': return '开始步骤：<b>' + esc(d.title || d.tool || '') + '</b>';
@@ -995,6 +997,8 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
     html += '<div class="detail-section"><h3>评测检查</h3>';
     if (trace.pending_confirmation) {
       html += '<div class="verdict warn">⏳ 等待用户确认写操作，本轮暂不评测</div>';
+    } else if (trace.awaiting_slot) {
+      html += '<div class="verdict warn">⏳ 已向用户追问补充订单信息，本轮暂不评测</div>';
     } else if (checks.passed === true) {
       html += '<div class="verdict ok">✓ 评测通过 · 得分 ' + Math.round((checks.score || 0) * 100) + '%</div>';
     } else if (checks.passed === false) {

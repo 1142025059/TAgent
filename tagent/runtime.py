@@ -7,7 +7,8 @@
 图结构：
     START → route → (sop_exec ⇄ sop_exec) → respond → END
                   ↘ (llm_model ⇄ llm_tools) → respond
-                  ↘ respond（澄清 / 取消）
+                  ↘ confirm_exec（执行用户确认过的 LLM 写操作）→ respond
+                  ↘ respond（澄清追问 / 取消）
 """
 
 from __future__ import annotations
@@ -33,6 +34,19 @@ _JINJA = Environment(undefined=ChainableUndefined, trim_blocks=True, lstrip_bloc
 ORDER_RE = re.compile(r"(?:DD\d{6,}|[A-Z]{2,4}\d{8,})", re.I)
 PHONE_RE = re.compile(r"1[3-9]\d{9}")
 PHONE_TAIL_RE = re.compile(r"(?:尾号|后四位|后4位)\D{0,4}(\d{4})")
+
+# 工具名 → 回复模板里 results 的变量名（与种子技能 steps.save_as 保持一致）
+RESULT_KEYS = {
+    "query_order": "order",
+    "query_logistics": "logistics",
+    "query_policy": "policy",
+    "check_after_sale_eligibility": "eligibility",
+    "apply_refund": "refund",
+    "handoff_to_human": "handoff",
+}
+
+# 否定前缀：否定词后面至多跟几个修饰字（如“不用转人工”“先别帮我退款”）就紧接触发词时，视为否定该意图
+_NEG_BEFORE_RE = re.compile(r"(?:不要|不用|不需要|不必|没必要|不想|先别|别再|别)(?:帮我|给我|再)?[^\s，。！？,.!?]{0,3}$")
 
 HELP_TEXT = """您好，我是 TAgent 客服助手，可以帮您：
 
@@ -70,6 +84,7 @@ class RunRecorder:
             "status": "ok",
             "pending_confirmation": False,
             "cancelled": False,
+            "awaiting_slot": False,
             "entities": {},
             "answer": "",
             "checks": None,
@@ -109,6 +124,9 @@ class AgentState(TypedDict, total=False):
     history: list[dict]
     mode: str
     session_pending: dict | None
+    session_awaiting: dict | None
+    awaiting_action: dict | None
+    pending_op: dict | None
     route_action: str  # run | confirm | cancel | clarify
     skill_id: str | None
     skill: dict | None
@@ -165,7 +183,13 @@ def extract_entities(message: str) -> dict:
     return ent
 
 
-def match_skill(message: str, skills: list[dict]) -> tuple[dict | None, str]:
+def _negated_at(text: str, idx: int) -> bool:
+    """触发词出现的位置前面是否紧贴否定词（含“不用转人工”这类中间夹 1-3 个字的情况）。"""
+    prefix = text[max(0, idx - 12):idx].strip()
+    return bool(_NEG_BEFORE_RE.search(prefix))
+
+
+def match_skill(message: str, skills: list[dict]) -> tuple[dict | None, str, int]:
     text = (message or "").strip().lower()
     best: dict | None = None
     best_score = 0
@@ -173,8 +197,22 @@ def match_skill(message: str, skills: list[dict]) -> tuple[dict | None, str]:
     for skill in skills:
         if not skill.get("enabled"):
             continue
-        hits = [t for t in (skill.get("triggers") or []) if t and t.lower() in text]
-        score = sum(len(h) for h in hits)
+        hits: list[str] = []
+        score = 0
+        for t in (skill.get("triggers") or []):
+            if not t:
+                continue
+            needle = t.lower()
+            start = 0
+            while True:
+                idx = text.find(needle, start)
+                if idx < 0:
+                    break
+                if not _negated_at(text, idx):
+                    hits.append(t)
+                    score += len(t)
+                    break
+                start = idx + len(needle)
         if skill.get("id") and skill["id"].lower() in text:
             score += 100
             hits.append(skill["id"])
@@ -184,8 +222,78 @@ def match_skill(message: str, skills: list[dict]) -> tuple[dict | None, str]:
         if score > best_score:
             best, best_score, best_hits = skill, score, hits
     if best is None:
-        return None, "未命中任何技能的触发词"
-    return best, f"命中触发词：{'、'.join(best_hits)}（得分 {best_score}）"
+        return None, "未命中任何技能的触发词", 0
+    return best, f"命中触发词：{'、'.join(best_hits)}（得分 {best_score}）", best_score
+
+
+def _social_reply(message: str) -> str | None:
+    """致谢 / 道别等轻量寒暄，不进入业务技能。"""
+    t = (message or "").strip().lower()
+    if not t or len(t) > 16:
+        return None
+    if any(k in t for k in ("谢谢", "感谢", "多谢", "thanks", "thank you", "thx")):
+        return "不客气～很高兴能帮到您！还有其他订单或售后问题，随时找我。"
+    if any(k in t for k in ("再见", "拜拜", "bye")) or t in ("没事了", "没有了"):
+        return "好的，感谢您的咨询，祝您生活愉快！有需要随时再来找我～"
+    return None
+
+
+def _first_missing_slot(skill: dict, entities: dict) -> list[str] | None:
+    """检查技能第一个工具步骤需要的必填参数是否已从用户消息里拿到，缺什么返回什么。"""
+    for step in skill.get("steps") or []:
+        tool_id = step.get("tool")
+        if not tool_id:
+            continue
+        spec = tools.BUILTIN_TOOLS.get(tool_id)
+        if spec is None:
+            return None
+        missing = [p.name for p in spec.params if p.required and not entities.get(p.name)]
+        if not missing and spec.any_of and not any(entities.get(k) for k in spec.any_of):
+            missing = list(spec.any_of)
+        return missing or None
+    return None
+
+
+def _slot_question(skill: dict, missing: list[str]) -> str:
+    name = skill.get("name") or "办理业务"
+    if any(k in ("order_id", "phone") for k in missing):
+        return (
+            f"好的，为了帮您完成「{name}」，请把**订单号**发给我（例如 DD20261201001），"
+            "或者下单手机号的后四位～"
+        )
+    labels = {"topic": "想咨询的政策主题（如退款、退货、运费、价保）"}
+    need = "、".join(labels.get(k, k) for k in missing)
+    return f"好的，为了帮您完成「{name}」，请补充：{need}。"
+
+
+def _results_from_calls(calls: list[dict]) -> dict:
+    """从工具调用记录还原回复模板需要的 results 变量。"""
+    results: dict[str, Any] = {}
+    for c in calls or []:
+        key = RESULT_KEYS.get(c.get("name") or "")
+        if key:
+            results[key] = c.get("result") or {}
+    return results
+
+
+def _find_order(calls: list[dict]) -> dict | None:
+    for c in reversed(calls or []):
+        res = c.get("result")
+        if c.get("name") == "query_order" and isinstance(res, dict) and res.get("id"):
+            return res
+    return None
+
+
+def _confirm_question(tool_id: str, title: str, calls: list[dict]) -> str:
+    """写操作前向用户确认的话术（SOP 与 LLM 模式共用）。"""
+    if tool_id == "apply_refund":
+        order = _find_order(calls)
+        if order:
+            return (
+                f"即将为订单 **{order.get('id')}**（{order.get('item', '')}，¥{order.get('amount')}）提交退款申请。\n\n"
+                "请回复「确认」继续提交，或回复「取消」放弃本次申请。"
+            )
+    return f"即将执行写操作「{title}」，请回复「确认」继续，或回复「取消」放弃。"
 
 
 def _resolve_value(value: Any, state: dict) -> Any:
@@ -389,31 +497,96 @@ async def route_node(state: AgentState, config: RunnableConfig) -> dict:
             rec.trace["skill_name"] = skill.get("name")
             rec.trace["route_reason"] = "用户确认上一轮待提交的写操作"
             _emit(rec, "route", {"action": "confirm", "skill_id": skill.get("id"), "skill_name": skill.get("name"), "reason": rec.trace["route_reason"]})
-            return {
+            result: dict[str, Any] = {
                 "route_action": "confirm",
                 "skill_id": skill.get("id"),
                 "skill": skill,
                 "route_reason": rec.trace["route_reason"],
                 "entities": pending.get("entities") or {},
                 "results": pending.get("results") or {},
-                "step_index": pending.get("step_index", 0),
                 "tool_calls": pending.get("tool_calls") or [],
-                "confirmed_pending": True,
+                "awaiting_action": None,
             }
+            if pending.get("source") == "llm" and pending.get("action"):
+                # LLM 模式挂起的写操作：确认后直接执行该工具，不再回到模型
+                result["pending_op"] = pending["action"]
+            else:
+                result["step_index"] = pending.get("step_index", 0)
+                result["confirmed_pending"] = True
+            return result
         # 其他内容：放弃挂起操作，按新问题继续路由
 
     skills = [s for s in store.list_skills() if s.get("enabled")]
-    skill, reason = match_skill(msg, skills)
+    skill, reason, score = match_skill(msg, skills)
+    ent = extract_entities(msg)
+
+    # 上一轮因缺少订单信息被追问：本轮消息带了订单号/手机号时，优先承接上一轮技能
+    awaiting = state.get("session_awaiting") or {}
+    if awaiting.get("skill_id"):
+        aw = next((s for s in skills if s.get("id") == awaiting.get("skill_id")), None)
+        if aw is not None and (ent.get("order_id") or ent.get("phone")):
+            same_skill = skill is not None and skill.get("id") == aw.get("id")
+            if skill is None or same_skill or score < 4:
+                old_entities = awaiting.get("entities") or {}
+                merged = dict(old_entities)
+                merged.update({k: v for k, v in ent.items() if v})
+                if skill is not None and same_skill:
+                    # 用户完整重述了诉求：沿用新消息文本
+                    ent = merged
+                    reason = f"{reason}（补齐上一轮缺少的订单信息）"
+                else:
+                    # 用户只补了订单信息：保留上一轮的原始诉求文本（用于回复与退款原因）
+                    if old_entities.get("message"):
+                        merged["message"] = old_entities["message"]
+                        merged["reason"] = old_entities.get("reason") or old_entities["message"]
+                        merged["topic"] = old_entities.get("topic") or merged.get("topic")
+                    ent = merged
+                    reason = f"承接上一轮未完成的技能「{aw.get('name')}」，已补齐订单信息"
+                skill = aw
+                score = 100
+
     if skill is None and state.get("mode") == "llm":
         skill = await _llm_route(msg, skills, rec)
         if skill is not None:
             reason = f"规则未命中，由 LLM 路由到技能 {skill['id']}"
+
+    # 只发了一串订单号 / 手机号（没带其他诉求）：默认按订单查询处理（只读、安全）
+    if skill is None and (ent.get("order_id") or ent.get("phone")):
+        default_skill = next((s for s in skills if s.get("id") == "order_logistics"), None)
+        if default_skill is not None:
+            skill = default_skill
+            reason = "仅提供了订单号/手机号，默认按订单物流查询处理"
+
     if skill is None:
+        social = _social_reply(msg)
+        if social:
+            rec.trace["route_reason"] = "寒暄类消息，直接回应"
+            _emit(rec, "route", {"action": "clarify", "skill_id": None, "skill_name": None, "reason": rec.trace["route_reason"]})
+            return {"route_action": "clarify", "skill": None, "skill_id": None, "route_reason": rec.trace["route_reason"], "answer": social, "awaiting_action": None}
         rec.trace["route_reason"] = reason
         rec.trace["skill_id"] = None
         rec.trace["skill_name"] = None
         _emit(rec, "route", {"action": "clarify", "skill_id": None, "skill_name": None, "reason": reason})
-        return {"route_action": "clarify", "skill": None, "skill_id": None, "route_reason": reason}
+        return {"route_action": "clarify", "skill": None, "skill_id": None, "route_reason": reason, "awaiting_action": None}
+
+    # SOP 模式：第一个工具步骤缺少必填参数（如订单号）时先追问，下一轮补齐后接着执行
+    if state.get("mode") != "llm":
+        missing = _first_missing_slot(skill, ent)
+        if missing:
+            question = _slot_question(skill, missing)
+            rec.trace["skill_id"] = skill.get("id")
+            rec.trace["skill_name"] = skill.get("name")
+            rec.trace["route_reason"] = f"命中技能「{skill.get('name')}」，但缺少必要信息，已向用户追问"
+            _emit(rec, "route", {"action": "clarify", "skill_id": skill.get("id"), "skill_name": skill.get("name"), "reason": rec.trace["route_reason"]})
+            return {
+                "route_action": "clarify",
+                "skill": skill,
+                "skill_id": skill.get("id"),
+                "route_reason": rec.trace["route_reason"],
+                "entities": ent,
+                "awaiting_action": {"skill_id": skill.get("id"), "entities": ent},
+                "answer": question,
+            }
 
     rec.trace["skill_id"] = skill.get("id")
     rec.trace["skill_name"] = skill.get("name")
@@ -424,10 +597,12 @@ async def route_node(state: AgentState, config: RunnableConfig) -> dict:
         "skill_id": skill.get("id"),
         "skill": skill,
         "route_reason": reason,
-        "entities": extract_entities(msg),
+        "entities": ent,
         "results": {},
         "tool_calls": [],
         "step_index": 0,
+        "awaiting_action": None,
+        "pending_op": None,
     }
 
 
@@ -436,7 +611,7 @@ def route_cond(state: AgentState) -> str:
     if action in ("cancel", "clarify"):
         return "respond"
     if action == "confirm":
-        return "sop_exec"
+        return "confirm_exec" if state.get("pending_op") else "sop_exec"
     if state.get("mode") == "llm":
         return "llm_model"
     return "sop_exec"
@@ -478,23 +653,18 @@ async def sop_exec_node(state: AgentState, config: RunnableConfig) -> dict:
 
     # 写操作确认闸门：第一次到达该步骤时停下来问用户
     if step.get("confirm") and not state.get("confirmed_pending"):
-        order = (state.get("results") or {}).get("order") or {}
-        if tool_id == "apply_refund" and isinstance(order, dict) and order.get("id"):
-            question = (
-                f"即将为订单 **{order.get('id')}**（{order.get('item', '')}，¥{order.get('amount')}）提交退款申请。\n\n"
-                "请回复「确认」继续提交，或回复「取消」放弃本次申请。"
-            )
-        else:
-            question = f"即将执行写操作「{title}」，请回复「确认」继续，或回复「取消」放弃。"
+        question = _confirm_question(tool_id, title, state.get("tool_calls") or [])
         rec.trace["pending_confirmation"] = True
         _emit(rec, "confirm", {"action": tool_id, "title": title, "args": args, "question": question})
         _emit(rec, "answer", {"content": question, "pending": True})
         pending = {
+            "source": "sop",
             "skill_id": skill.get("id"),
             "step_index": idx,
             "entities": state.get("entities") or {},
             "results": state.get("results") or {},
             "tool_calls": state.get("tool_calls") or [],
+            "action": {"tool": tool_id, "args": args, "title": title},
         }
         return {"pending_action": pending, "answer": question, "step_index": idx}
 
@@ -542,6 +712,42 @@ def sop_cond(state: AgentState) -> str:
     return "sop_exec"
 
 
+async def confirm_exec_node(state: AgentState, config: RunnableConfig) -> dict:
+    """执行用户在上一轮明确确认过的写操作（LLM 模式挂起的 pending 走这里，SOP 模式仍由 sop_exec 续跑）。"""
+    rec: RunRecorder = config["configurable"]["recorder"]
+    op = state.get("pending_op") or {}
+    tool_id = op.get("tool") or ""
+    args = op.get("args") or {}
+    title = op.get("title") or tool_id
+    prev_calls = list(state.get("tool_calls") or [])
+
+    _emit(rec, "step_start", {"index": len(prev_calls) + 1, "title": title, "tool": tool_id})
+    seq = len(prev_calls) + 1
+    call_id = f"tc{seq}"
+    _emit(rec, "tool_call", {"call_id": call_id, "name": tool_id, "args": args, "title": title})
+
+    t0 = time.perf_counter()
+    result = tools.call_tool(tool_id, args)
+    duration = int((time.perf_counter() - t0) * 1000)
+    ok = not (isinstance(result, dict) and result.get("error"))
+    summary = tools.summarize_result(result)
+    record = {
+        "seq": seq,
+        "name": tool_id,
+        "args": args,
+        "ok": ok,
+        "error": result.get("error") if isinstance(result, dict) else None,
+        "summary": summary,
+        "result": result,
+        "duration_ms": duration,
+    }
+    _emit(rec, "tool_result", {"call_id": call_id, "name": tool_id, "ok": ok, "summary": summary, "result": result, "duration_ms": duration})
+
+    results = dict(state.get("results") or {})
+    results[RESULT_KEYS.get(tool_id, tool_id)] = result
+    return {"tool_calls": prev_calls + [record], "results": results, "pending_op": None}
+
+
 async def llm_model_node(state: AgentState, config: RunnableConfig) -> dict:
     rec: RunRecorder = config["configurable"]["recorder"]
     skill = state.get("skill") or {}
@@ -585,6 +791,7 @@ async def llm_model_node(state: AgentState, config: RunnableConfig) -> dict:
 
 async def llm_tools_node(state: AgentState, config: RunnableConfig) -> dict:
     rec: RunRecorder = config["configurable"]["recorder"]
+    skill = state.get("skill") or {}
     msgs = list(state.get("llm_messages") or [])
     last = msgs[-1] if msgs else None
     requested = list(getattr(last, "tool_calls", None) or [])
@@ -594,6 +801,24 @@ async def llm_tools_node(state: AgentState, config: RunnableConfig) -> dict:
     for tc in requested:
         name = tc.get("name") or ""
         args = tc.get("args") or {}
+        spec = tools.BUILTIN_TOOLS.get(name)
+
+        # 写操作确认闸门：即使模型自己决定调用（如 apply_refund），也绝不直接执行，先挂起等用户确认
+        if spec is not None and spec.write:
+            question = _confirm_question(name, spec.name, acc)
+            rec.trace["pending_confirmation"] = True
+            _emit(rec, "confirm", {"action": name, "title": spec.name, "args": args, "question": question})
+            _emit(rec, "answer", {"content": question, "pending": True})
+            pending = {
+                "source": "llm",
+                "skill_id": skill.get("id"),
+                "action": {"tool": name, "args": args, "title": spec.name},
+                "entities": state.get("entities") or {},
+                "results": _results_from_calls(acc),
+                "tool_calls": acc,
+            }
+            return {"llm_messages": msgs, "tool_calls": acc, "pending_action": pending, "answer": question, "llm_should_tools": False}
+
         call_id = tc.get("id") or new_id("call")
         _emit(rec, "tool_call", {"call_id": call_id, "name": name, "args": args})
 
@@ -622,8 +847,12 @@ async def llm_tools_node(state: AgentState, config: RunnableConfig) -> dict:
 
 
 def llm_cond(state: AgentState) -> str:
+    if state.get("pending_action"):
+        return "respond"
     if state.get("llm_failed"):
-        return "sop_exec"
+        # 还没执行过任何工具时回退到 SOP 从零开始是安全的；
+        # 已经执行过工具时不再重跑 SOP（否则会重复调用工具），改为用已有结果渲染回复
+        return "sop_exec" if not state.get("tool_calls") else "respond"
     if state.get("llm_should_tools"):
         return "llm_tools"
     return "respond"
@@ -633,6 +862,7 @@ async def respond_node(state: AgentState, config: RunnableConfig) -> dict:
     rec: RunRecorder = config["configurable"]["recorder"]
     action = state.get("route_action") or "run"
     answer = (state.get("answer") or "").strip()
+    pending = state.get("pending_action")
 
     if action == "cancel":
         answer = "好的，已取消本次操作，没有提交任何申请。还需要我帮您做什么吗？"
@@ -640,13 +870,19 @@ async def respond_node(state: AgentState, config: RunnableConfig) -> dict:
         answer = HELP_TEXT
     elif not answer:
         skill = state.get("skill") or {}
-        ctx = _template_ctx(state)
+        # LLM 模式/回退路径没有维护 results 字典，从工具调用记录里还原模板变量
+        results = dict(state.get("results") or {})
+        if not results and state.get("tool_calls"):
+            results = _results_from_calls(state.get("tool_calls") or [])
+        ctx = _template_ctx({**state, "results": results})
         answer = render_template(skill.get("reply_template") or "", ctx)
         if not answer:
             answer = ctx["default_summary"]
 
     rec.trace["answer"] = answer
-    _emit(rec, "answer", {"content": answer})
+    # 等待确认的回合已经在闸门处发过带 pending 标记的 answer 事件，不再重复发
+    if not (pending and answer):
+        _emit(rec, "answer", {"content": answer})
     return {"answer": answer}
 
 
@@ -661,13 +897,19 @@ def build_graph():
     graph = StateGraph(AgentState)
     graph.add_node("route", route_node)
     graph.add_node("sop_exec", sop_exec_node)
+    graph.add_node("confirm_exec", confirm_exec_node)
     graph.add_node("llm_model", llm_model_node)
     graph.add_node("llm_tools", llm_tools_node)
     graph.add_node("respond", respond_node)
 
     graph.add_edge(START, "route")
-    graph.add_conditional_edges("route", route_cond, {"sop_exec": "sop_exec", "llm_model": "llm_model", "respond": "respond"})
+    graph.add_conditional_edges(
+        "route",
+        route_cond,
+        {"sop_exec": "sop_exec", "llm_model": "llm_model", "confirm_exec": "confirm_exec", "respond": "respond"},
+    )
     graph.add_conditional_edges("sop_exec", sop_cond, {"sop_exec": "sop_exec", "respond": "respond"})
+    graph.add_edge("confirm_exec", "respond")
     graph.add_conditional_edges("llm_model", llm_cond, {"llm_tools": "llm_tools", "respond": "respond", "sop_exec": "sop_exec"})
     graph.add_edge("llm_tools", "llm_model")
     graph.add_edge("respond", END)
@@ -706,6 +948,7 @@ async def stream_turn(session: dict, message: str) -> AsyncIterator[tuple[str, d
         "history": history,
         "mode": mode,
         "session_pending": session.get("pending"),
+        "session_awaiting": session.get("awaiting"),
         "step_index": 0,
         "results": {},
         "tool_calls": [],
@@ -739,6 +982,7 @@ async def stream_turn(session: dict, message: str) -> AsyncIterator[tuple[str, d
     rec.trace["latency_ms"] = rec.elapsed_ms()
     rec.trace["pending_confirmation"] = bool(pending)
     rec.trace["cancelled"] = (not pending) and final_state.get("route_action") == "cancel"
+    rec.trace["awaiting_slot"] = bool(final_state.get("awaiting_action"))
     rec.trace["entities"] = dict(final_state.get("entities") or {})
     rec.trace["skill_id"] = rec.trace.get("skill_id") or final_state.get("skill_id")
     rec.trace["skill_name"] = rec.trace.get("skill_name") or (skill.get("name") if skill else None)
@@ -753,6 +997,7 @@ async def stream_turn(session: dict, message: str) -> AsyncIterator[tuple[str, d
     rec.trace["checks"] = checks
 
     session["pending"] = pending if pending else None
+    session["awaiting"] = final_state.get("awaiting_action") or None
 
     tool_calls_light = [
         {
@@ -776,6 +1021,7 @@ async def stream_turn(session: dict, message: str) -> AsyncIterator[tuple[str, d
         "tool_calls": tool_calls_light,
         "checks": checks,
         "pending_confirmation": bool(pending),
+        "awaiting_slot": bool(rec.trace["awaiting_slot"]),
     }
     store.append_message(session, "assistant", answer, trace=trace_light)
     store.save_trace(rec.trace)
@@ -797,5 +1043,6 @@ async def stream_turn(session: dict, message: str) -> AsyncIterator[tuple[str, d
             "tool_calls": tool_calls_light,
             "checks": checks,
             "pending_confirmation": bool(pending),
+            "awaiting_slot": bool(rec.trace["awaiting_slot"]),
         },
     )

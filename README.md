@@ -6,6 +6,11 @@ TAgent 是一个**客服形态的 Agent 项目**：Python（FastAPI + LangGraph�
 
 > 为什么没有引入 deepagents：deepagents 的 max agency（自由规划 + todo 清单 + 虚拟文件系统 + 子代理）会把执行过程变成模型自由发挥，Trace 不可预期、Token 开销高，难以做「步骤覆盖 / 调用顺序 / 参数一致性」这类可取证评测。TAgent 改用 **LangGraph 显式 SOP 状态图**：业务分支、停止条件写进技能（Skill），解析/计算/筛选交给确定性代码与工具，模型只负责流程调度、条件理解与业务表达。
 
+## 定位说明：演示模式与在线模式
+
+- **演示模式（默认，无需 Key）是确定性规则基线，不是通用对话 NLU**：它用触发词路由 + SOP 状态图 + 模板回复，保证每次运行可复现、可评测、可回归，适合做评测闭环的调试基线与离线演示。口语覆盖有限，超出触发词范围或复杂闲聊会兜底到帮助文案——这是设计取舍，不是"智能客服"。
+- **给别人实际体验/使用请切到在线模式**：在 `.env` 里配置 `TAGENT_LLM_API_KEY`（任意 OpenAI 兼容接口）后重启，路由与回复交给大模型，同时保留工具白名单、写操作强制确认闸门与确定性评测。没有 Key 时在线模式无法真实调用模型，本仓库的在线模式是通过脚本化假模型的单测（`tests/test_llm_mode.py`）验证的。
+
 ---
 
 ## 快速开始
@@ -42,8 +47,8 @@ cd C:\workwork\project\TAgent
 
 | 模式 | 触发条件 | 行为 |
 | --- | --- | --- |
-| **sop 演示模式（默认）** | 不配置任何 LLM Key | 规则路由（触发词打分 → 技能）→ 按技能配置的 SOP 步骤确定性执行（条件分支 `when`、写操作确认闸门）→ Jinja2 回复模板。**开箱即用，无需大模型** |
-| **llm 在线模式** | 配置 `TAGENT_LLM_API_KEY`（或 `OPENAI_API_KEY`） | 技能路由外增加 LLM 兜底路由；命中技能后把 `allowed_tools` 交给 `ChatOpenAI.bind_tools` 做 ReAct 循环（最多 8 轮），**调用失败自动回退到 SOP 引擎**，保证服务可用 |
+| **sop 演示模式（默认）** | 不配置任何 LLM Key | 规则路由（触发词打分 + 否定句保护 → 技能）→ 按技能配置的 SOP 步骤确定性执行（条件分支 `when`、写操作确认闸门、**缺订单号先追问并在下一轮承接**）→ Jinja2 回复模板。**开箱即用，无需大模型** |
+| **llm 在线模式** | 配置 `TAGENT_LLM_API_KEY`（或 `OPENAI_API_KEY`） | 技能路由外增加 LLM 兜底路由；命中技能后把 `allowed_tools` 交给 `ChatOpenAI.bind_tools` 做 ReAct 循环（最多 8 轮）。**写操作（如 `apply_refund`）同样强制走用户确认闸门**；模型调用失败时，未执行过工具则安全回退 SOP，已执行过工具则用已有结果渲染回复（不会重跑工具） |
 
 复制 `.env.example` 为 `.env` 并填写：
 
@@ -70,7 +75,8 @@ FastAPI（tagent/api.py）
  ├─ runtime.py：LangGraph 状态图 + Trace 采集
  │     START → route ─┬→ sop_exec ⇄ sop_exec → respond → END
  │                    ├→ llm_model ⇄ llm_tools → respond → END
- │                    └→ respond（澄清 / 取消）
+ │                    ├→ confirm_exec（执行用户确认过的 LLM 写操作）→ respond → END
+ │                    └→ respond（澄清追问 / 取消）
  │     RunRecorder 记录 events / tool_calls / latency_ms / ttft_ms / tokens / llm_rounds
  │
  ├─ grading.py：确定性 Grader（从 Trace 取证）+ 概览指标聚合
@@ -80,6 +86,8 @@ FastAPI（tagent/api.py）
  ├─ seed.py：4 个内置技能 + 2 个 MCP 示例
  └─ store.py：JSON 文件持久化（var/）
 ```
+
+运行时会话状态说明：`pending` 保存待用户确认的写操作（SOP 与 LLM 两种来源），`awaiting` 保存「缺订单号已追问、等待用户补充」的技能上下文；两者都随会话落盘，下一轮由路由节点优先处理。
 
 目录结构：
 
@@ -116,7 +124,7 @@ TAgent/
 - 左侧会话列表：新建对话、切换历史会话、hover 删除（带确认弹窗）、底部运行模式徽章与管理后台入口
 - 欢迎态 4 个建议卡片：查订单物流 / 问售后政策 / 办理退款申请 / 转接人工
 - 流式对话：`POST /api/chat` 的 SSE 事件实时渲染为「路由 → 工具调用 → 工具结果」进度步骤，最后输出 Markdown 回复
-- 每条助手回复下方：命中技能胶囊、**执行过程**折叠区（路由原因、工具调用及参数/摘要、各评测检查项）、评测徽章（评测通过 / 评测未通过 / 待确认 / 未评测）、耗时
+- 每条助手回复下方：命中技能胶囊、**执行过程**折叠区（路由原因、工具调用及参数/摘要、各评测检查项）、评测徽章（评测通过 / 评测未通过 / 待确认 / 待补充信息）、耗时
 - **查看完整 Trace**：右侧抽屉展示耗时 / TTFT / LLM 轮次 / Token / 模式、路由、评测检查明细、执行时间线、原始 JSON
 
 ### 2. 管理后台 `/admin`
@@ -143,6 +151,7 @@ hash 路由 5 个视图：
 | --- | --- | --- |
 | `pending_confirmation` | 路径规划 | 停在写操作前的确认环节 → skip（本轮不评测，确认/取消后再统一评测） |
 | `cancel_confirmation` | 路径规划 | 用户取消待确认的写操作 → 通过当且仅当没有执行 `apply_refund` |
+| `slot_filling` | 路径规划 | 首个工具缺少必填参数（如没给订单号）已向用户追问 → skip（本轮不评测，用户补充后继续执行并统一评测） |
 | `required_steps` | 路径规划 | 必要工具是否都被调用（默认由 SOP 步骤推导，可由技能 Grader 配置覆盖） |
 | `tool_order` | 路径规划 | 必要工具 ≥ 2 个时，实际调用序列是否按 SOP 顺序形成子序列 |
 | `forbidden_tools` | 路径规划 | 技能配置的禁止工具是否被调用（配置非空时检查） |
@@ -179,7 +188,15 @@ hash 路由 5 个视图：
 | `after_sale_apply` | 💰 售后申请办理 | query_order → check_after_sale_eligibility → apply_refund（`confirm=true` 确认闸门） | 必需 query_order、check_after_sale_eligibility，顺序检查 |
 | `handoff_human` | 🧑‍💼 转人工客服 | handoff_to_human | 必需 handoff_to_human |
 
-写操作确认闸门：`after_sale_apply` 的 `apply_refund` 步骤 `confirm=true`，第一次到达时 Agent 停下来生成确认问题，会话进入 `pending`；用户回复「确认」才真正提交退款（生成 `RF...` 单号），回复「取消」则安全终止（显示「评测通过」）。
+写操作确认闸门：`after_sale_apply` 的 `apply_refund` 步骤 `confirm=true`，第一次到达时 Agent 停下来生成确认问题，会话进入 `pending`；用户回复「确认」才真正提交退款（生成 `RF...` 单号），回复「取消」则安全终止（显示「评测通过」）。LLM 在线模式同样受此闸门约束：模型请求写工具时会被挂起（`pending.source="llm"`），确认回合由 `confirm_exec` 直接执行，不再询问模型。
+
+演示模式的多轮对话行为：
+
+- **槽位追问与承接**：用户说「查一下订单物流」「我要退款」这类没带订单号的话，Agent 先反问订单号/手机尾号（本轮标记 `slot_filling` 不评测）；下一轮用户只回「DD20261201001」「订单 DD20261201003」甚至「后四位4433」，都会自动承接上一轮的技能继续执行（弱触发词如「订单」不会把售后诉求带偏）。
+- **触发词口语化**：每个技能带一组口语化同义触发词（如「我买的键盘什么时候能到」「退货运费谁出」「保价怎么申请」「买错了想退货」），政策查询还会把「保价/退钱」归一为「价保/退款」。
+- **否定句保护**：「不用转人工，我就问问退款政策」「先别转人工」不会误触发被否定的技能。
+- **默认订单查询**：只发来订单号或手机号后四位、没带其他诉求时，默认按只读的订单物流查询处理。
+- **致谢/道别寒暄**：如「谢谢你」直接友好回应，不进入业务技能。
 
 ---
 
@@ -211,8 +228,8 @@ cd C:\workwork\project\TAgent
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-- `tests/conftest.py` 在导入 `tagent` 之前把 `TAGENT_DATA_DIR` 指向临时目录并清空 LLM 相关环境变量，保证测试不污染 `var/`、始终跑在 SOP 演示模式。
-- 覆盖：健康检查 / 页面 / 概览（`test_api_basic.py`）；SSE 对话全流程、确认与取消、资格不符、转人工、澄清、会话生命周期（`test_chat_flow.py`）；技能与 MCP 的 CRUD、校验、真实 MCP 探测成功与失败路径、新建技能端到端生效（`test_management.py`）；确定性 Grader 的正反例（`test_grading.py`）。
+- `tests/conftest.py` 在导入 `tagent` 之前把 `TAGENT_DATA_DIR` 指向临时目录并清空 LLM 相关环境变量，保证测试不污染 `var/`、默认跑在 SOP 演示模式；需要测 LLM 模式的用例自行 `monkeypatch` 环境变量并替换 `runtime._chat_model` 为脚本化假模型。
+- 共 50 例，覆盖：健康检查 / 页面 / 概览（`test_api_basic.py`）；SSE 对话全流程、确认与取消、资格不符、转人工、澄清、槽位追问与承接、否定句、寒暄、会话生命周期（`test_chat_flow.py`）；技能与 MCP 的 CRUD、校验、真实 MCP 探测成功与失败路径、新建技能端到端生效（`test_management.py`）；确定性 Grader 的正反例（`test_grading.py`）；LLM 在线模式写操作确认闸门、挂起写操作取消、模型失败两种回退路径、LLM 路由兜底与工具循环（`test_llm_mode.py`，使用假模型，不依赖真实 Key）。
 
 ---
 
@@ -231,6 +248,7 @@ cd C:\workwork\project\TAgent
 
 ## 已知边界与后续扩展
 
+- **默认演示模式是规则引擎，不是通用客服**：触发词没覆盖到的说法会兜底到帮助文案；要对外提供真实对话体验，需要配置 LLM Key 使用在线模式，并接入真实业务系统（订单、物流、售后工单接口目前都是本地演示数据）。
+- 本机没有可用的 LLM Key，在线模式是通过 `tests/test_llm_mode.py` 的脚本化假模型验证的，尚未对真实模型接口做过端到端回归。
 - **MCP 工具目前用于「接入管理 + 连通性测试 + 工具发现」**：在管理后台测试连接后，工具会出现在 `#/tools` 工具库和 `/api/tools` 中；Agent 运行时仍只执行内置工具（`allowed_tools` 与 SOP 步骤校验限定在内置工具范围）。让 LLM 模式直接调用 MCP 工具（`mcp:{server}:{tool}` 动态转 function schema）是下一步扩展点。
-- LLM 在线模式需要可用的 OpenAI 兼容接口，本仓库测试与默认体验均不依赖它。
 - 数据落盘为 JSON 文件，适合单机演示与评测调试；并发写入有进程内锁保护，但未做多进程共享存储。

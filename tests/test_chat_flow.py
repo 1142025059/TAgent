@@ -158,6 +158,91 @@ def test_handoff_and_clarify(client, chat):
     assert _tools(clarify) == []
 
 
+def test_missing_order_id_asks_then_resumes(client, chat):
+    """多轮槽位追问：先问订单号，用户只回订单号也能接着上一轮继续查。"""
+    _, first = chat("查一下订单物流")
+    assert first["skill_id"] == "order_logistics"
+    assert first["awaiting_slot"] is True
+    assert first["pending_confirmation"] is False
+    assert _tools(first) == []
+    assert "订单号" in first["answer"]
+    assert first["checks"]["passed"] is None
+    assert first["checks"]["checks"][0]["id"] == "slot_filling"
+    assert first["checks"]["checks"][0]["status"] == "skip"
+    sid = first["session_id"]
+    assert client.get(f"/api/sessions/{sid}").json()["awaiting"]["skill_id"] == "order_logistics"
+
+    _, second = chat("DD20261201001", sid)
+    assert second["skill_id"] == "order_logistics"
+    assert second["awaiting_slot"] is False
+    assert _tools(second) == ["query_order", "query_logistics"]
+    assert "DD20261201001" in second["answer"] and "SF1234567890123" in second["answer"]
+    assert second["checks"]["passed"] is True
+    session = client.get(f"/api/sessions/{sid}").json()
+    assert session["awaiting"] is None
+    assert [m["role"] for m in session["messages"]] == ["user", "assistant", "user", "assistant"]
+
+
+def test_resume_slot_with_weak_trigger_word(client, chat):
+    """追问后用户回复“订单 DD...”：虽然“订单”是物流技能的弱触发词，仍应承接上一轮的售后技能并走确认闸门。"""
+    _, first = chat("我要退款")
+    assert first["skill_id"] == "after_sale_apply"
+    assert first["awaiting_slot"] is True
+    sid = first["session_id"]
+
+    _, second = chat("订单 DD20261201003", sid)
+    assert second["skill_id"] == "after_sale_apply"
+    assert second["pending_confirmation"] is True
+    assert _tools(second) == ["query_order", "check_after_sale_eligibility"]
+    assert "DD20261201003" in second["answer"] and "确认" in second["answer"]
+
+    _, third = chat("确认", sid)
+    assert third["checks"]["passed"] is True
+    assert re.search(r"RF\d{12}", third["answer"])
+    assert _tools(third) == ["query_order", "check_after_sale_eligibility", "apply_refund"]
+
+
+def test_negated_intent_not_routed(client, chat):
+    """否定句不应命中被否定的技能。"""
+    _, done = chat("不用转人工，我就问问退款政策")
+    assert done["skill_id"] == "refund_policy"
+    assert done["checks"]["passed"] is True
+
+    _, done2 = chat("先别转人工")
+    assert done2["skill_id"] is None
+    assert done2["checks"]["passed"] is None
+    assert _tools(done2) == []
+
+
+def test_social_thanks_reply(client, chat):
+    _, done = chat("谢谢你")
+    assert done["skill_id"] is None
+    assert done["checks"]["passed"] is None
+    assert "不客气" in done["answer"]
+    assert _tools(done) == []
+
+
+def test_bare_phone_tail_defaults_to_order_logistics(client, chat):
+    """用户只发来手机号后四位，也应按订单查询处理并给出结果。"""
+    _, done = chat("后四位4433")
+    assert done["skill_id"] == "order_logistics"
+    assert _tools(done) == ["query_order", "query_logistics"]
+    assert "DD20261201003" in done["answer"] and "已签收" in done["answer"]
+    assert done["checks"]["passed"] is True
+
+
+def test_awaiting_cleared_when_user_switches_intent(client, chat):
+    """追问后用户没补订单号、而是换了个明确的新诉求：应切换到新技能并清掉 awaiting。"""
+    _, first = chat("查一下订单物流")
+    assert first["awaiting_slot"] is True
+    sid = first["session_id"]
+    _, second = chat("转人工客服", sid)
+    assert second["skill_id"] == "handoff_human"
+    assert second["awaiting_slot"] is False
+    assert second["checks"]["passed"] is True
+    assert client.get(f"/api/sessions/{sid}").json()["awaiting"] is None
+
+
 def test_sessions_lifecycle(client, chat):
     _, done = chat("查一下我的订单 DD20261201001 到哪了")
     sid = done["session_id"]

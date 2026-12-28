@@ -170,6 +170,7 @@ def create_session(title: str | None = None) -> dict:
         "updated_at": ts,
         "messages": [],
         "pending": None,
+        "awaiting": None,
     }
     save_session(session)
     return session

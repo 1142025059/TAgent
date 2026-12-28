@@ -1192,15 +1192,16 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
   }
 
   function traceResultKey(t) {
-    if (t.pending_confirmation) return 'pending';
+    if (t.pending_confirmation || t.awaiting_slot) return 'pending';
     const p = t.checks && t.checks.passed;
     if (p === true) return 'pass';
     if (p === false) return 'fail';
     return 'none';
   }
   function traceResultBadge(t) {
+    if (t.pending_confirmation) return '<span class="badge warn">待确认</span>';
+    if (t.awaiting_slot) return '<span class="badge warn">待补充</span>';
     const key = traceResultKey(t);
-    if (key === 'pending') return '<span class="badge warn">待确认</span>';
     if (key === 'pass') return '<span class="badge ok">通过</span>';
     if (key === 'fail') return '<span class="badge bad">未通过</span>';
     return '<span class="badge muted">未评测</span>';
@@ -1217,7 +1218,7 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
     html += '<div class="toolbar">' +
       '<select class="input" id="filterSkill">' + skillOptions.join('') + '</select>' +
       '<select class="input" id="filterResult">' +
-      '<option value="">全部结果</option><option value="pass">通过</option><option value="fail">未通过</option><option value="pending">待确认</option><option value="none">未评测</option>' +
+      '<option value="">全部结果</option><option value="pass">通过</option><option value="fail">未通过</option><option value="pending">待确认 / 待补充</option><option value="none">未评测</option>' +
       '</select>' +
       '<span class="toolbar-count" id="tracesCount"></span>' +
       '</div>';
@@ -1265,7 +1266,7 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
     const type = ev.type;
     switch (type) {
       case 'route': {
-        const actionText = { run: '路由', confirm: '确认上一轮操作', cancel: '取消上一轮操作', clarify: '未命中技能' }[d.action] || '路由';
+        const actionText = { run: '路由', confirm: '确认上一轮操作', cancel: '取消上一轮操作', clarify: '澄清追问' }[d.action] || '路由';
         return '<b>' + actionText + '</b>' + (d.skill_name ? ' → <code>' + esc(d.skill_name) + '</code>' : '') + (d.reason ? ' <span style="color:var(--muted)">· ' + esc(d.reason) + '</span>' : '');
       }
       case 'step_start': return '开始步骤：<b>' + esc(d.title || d.tool || '') + '</b>';
@@ -1302,6 +1303,8 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
     html += '<div class="detail-section"><h3>评测检查</h3>';
     if (trace.pending_confirmation) {
       html += '<div class="verdict warn">⏳ 等待用户确认写操作，本轮暂不评测</div>';
+    } else if (trace.awaiting_slot) {
+      html += '<div class="verdict warn">⏳ 已向用户追问补充订单信息，本轮暂不评测</div>';
     } else if (checks.passed === true) {
       html += '<div class="verdict ok">✓ 评测通过 · 得分 ' + Math.round((checks.score || 0) * 100) + '%</div>';
     } else if (checks.passed === false) {
