@@ -1,0 +1,1402 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAgent · 管理后台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233056d3'/%3E%3Cpath d='M5.5 8.2A2.2 2.2 0 0 1 7.7 6h8.6a2.2 2.2 0 0 1 2.2 2.2v5a2.2 2.2 0 0 1-2.2 2.2h-5.6l-3.6 2.6c-.6.4-1.6.1-1.6-.7V8.2Z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f4f6fb;
+  --ink: #111827;
+  --ink-2: #344054;
+  --muted: #667085;
+  --faint: #98a2b3;
+  --line: #e6e9f0;
+  --line-2: #eef1f6;
+  --primary: #3056d3;
+  --primary-soft: #eef2ff;
+  --green: #12b76a;
+  --amber: #f79009;
+  --red: #f04438;
+  --violet: #7a5af8;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-size: 14px;
+  font-family: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button { font-family: inherit; }
+a { color: inherit; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #d9deea; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+.shell { display: flex; height: 100vh; overflow: hidden; }
+
+/* ===== Sidebar ===== */
+.side {
+  width: 236px; flex-shrink: 0; background: #fbfcff; border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; padding: 18px 12px 14px;
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; }
+.logo-mark {
+  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: grid; place-items: center;
+  background: linear-gradient(135deg, #3056d3, #5b7cfa); box-shadow: 0 5px 12px rgba(48, 86, 211, .26);
+}
+.logo-mark svg { width: 20px; height: 20px; }
+.brand-name { font-size: 15px; font-weight: 750; letter-spacing: .2px; }
+.brand-sub { font-size: 10.5px; color: var(--faint); margin-top: 1px; }
+
+.nav { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.nav-label { font-size: 10.5px; color: var(--faint); font-weight: 600; letter-spacing: .5px; padding: 8px 10px 4px; }
+.nav-item {
+  display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 10px; cursor: pointer;
+  color: var(--ink-2); text-decoration: none; font-size: 13px; border: 1px solid transparent; transition: background .12s;
+}
+.nav-item svg { width: 16px; height: 16px; color: #98a2b3; flex-shrink: 0; }
+.nav-item:hover { background: #eef1f8; }
+.nav-item.active { background: #fff; border-color: #dbe2f5; color: var(--primary); font-weight: 650; box-shadow: 0 2px 8px rgba(16, 24, 40, .05); }
+.nav-item.active svg { color: var(--primary); }
+.nav-count { margin-left: auto; font-size: 11px; color: var(--faint); background: #f2f4f7; border-radius: 999px; padding: 1px 7px; font-weight: 550; }
+.nav-item.active .nav-count { background: var(--primary-soft); color: var(--primary); }
+
+.side-bottom { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.mode-card { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 11px; padding: 8px 11px; font-size: 12px; color: var(--ink-2); }
+.mode-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px #d1fadf; flex-shrink: 0; }
+.mode-dot.llm { background: var(--violet); box-shadow: 0 0 0 3px #ebe9fe; }
+.mode-text { font-weight: 600; }
+.mode-sub { font-size: 10.5px; color: var(--faint); margin-top: 1px; }
+.out-link { display: flex; align-items: center; gap: 6px; padding: 8px 9px; border-radius: 9px; font-size: 12.5px; color: var(--ink-2); text-decoration: none; }
+.out-link:hover { background: var(--primary-soft); color: var(--primary); }
+
+/* ===== Content ===== */
+.content { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.header {
+  flex-shrink: 0; padding: 22px 32px 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
+  background: rgba(244, 246, 251, .86); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(230, 233, 240, .7); z-index: 5;
+}
+.header h1 { margin: 0; font-size: 21px; font-weight: 750; letter-spacing: .1px; }
+.header p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+.header-actions { display: flex; gap: 8px; align-items: center; }
+.view-root { flex: 1; overflow-y: auto; padding: 20px 32px 40px; }
+.view-inner { max-width: 1280px; margin: 0 auto; }
+
+/* ===== Buttons / inputs ===== */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding: 0 13px;
+  border-radius: 9px; border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+  font-size: 12.5px; font-weight: 550; cursor: pointer; white-space: nowrap; transition: all .12s; text-decoration: none;
+}
+.btn:hover { border-color: #cbd5e1; background: #fbfcfe; }
+.btn.primary { background: linear-gradient(180deg, #3a5fe5, #2f54d0); border-color: transparent; color: #fff; box-shadow: 0 4px 12px rgba(48, 86, 211, .24); }
+.btn.primary:hover { box-shadow: 0 6px 16px rgba(48, 86, 211, .32); transform: translateY(-1px); }
+.btn.sm { height: 29px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+.btn.danger { background: #d92d20; border-color: #d92d20; color: #fff; }
+.btn.danger-ghost { color: #b42318; border-color: #fecdca; background: #fff; }
+.btn.danger-ghost:hover { background: #fef3f2; border-color: #fda29b; }
+.btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.input, select.input, textarea.input {
+  width: 100%; border: 1px solid #dde2ec; background: #fff; border-radius: 9px; padding: 8px 10px;
+  font-size: 13px; color: var(--ink); font-family: inherit; outline: none; transition: border-color .12s, box-shadow .12s;
+}
+.input:focus { border-color: #a5b4fc; box-shadow: 0 0 0 3px rgba(99, 102, 241, .12); }
+textarea.input { resize: vertical; line-height: 1.6; }
+select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 28px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* ===== Cards / badges ===== */
+.card { background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 1px 2px rgba(16, 24, 40, .03); }
+.card-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 10px; }
+.card-head h2 { margin: 0; font-size: 14px; font-weight: 650; }
+.card-head .hint { font-size: 11.5px; color: var(--faint); }
+.card-link { font-size: 12px; color: var(--primary); text-decoration: none; }
+.card-link:hover { text-decoration: underline; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: #364fc7; font-weight: 550; white-space: nowrap; }
+.badge { display: inline-flex; align-items: center; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+.badge.ok { background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
+.badge.bad { background: #fef3f2; color: #b42318; border: 1px solid #fecdca; }
+.badge.warn { background: #fffaeb; color: #b54708; border: 1px solid #fedf89; }
+.badge.muted { background: #f2f4f7; color: #667085; border: 1px solid #e4e7ec; }
+.mini-chip { display: inline-flex; font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #f4f5fa; color: #475467; }
+code.tool-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; background: var(--primary-soft); color: #2f45b5; padding: 1px 6px; border-radius: 5px; }
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+
+/* ===== Overview ===== */
+.stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.stat-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(16, 24, 40, .03); }
+.stat-top { display: flex; align-items: center; justify-content: space-between; }
+.stat-label { font-size: 12.5px; color: var(--muted); }
+.stat-ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 14px; background: var(--primary-soft); }
+.stat-ico.green { background: #ecfdf3; } .stat-ico.amber { background: #fffaeb; } .stat-ico.violet { background: #f4f3ff; }
+.stat-value { font-size: 27px; font-weight: 750; letter-spacing: -.4px; margin-top: 8px; }
+.stat-sub { font-size: 11.5px; color: var(--faint); margin-top: 4px; line-height: 1.5; }
+.dash-grid { display: grid; grid-template-columns: 1.65fr 1fr; gap: 14px; margin-top: 14px; align-items: start; }
+.dash-grid.even { grid-template-columns: 1fr 1fr; }
+
+.dim-row { padding: 0 18px 12px; }
+.dim-top { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px; }
+.dim-top b { font-weight: 600; }
+.dim-bar { height: 7px; border-radius: 999px; background: #eef1f6; overflow: hidden; }
+.dim-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #4b6bfb, #3056d3); }
+.dim-fill.mid { background: linear-gradient(90deg, #fdb022, #f79009); }
+.dim-fill.low { background: linear-gradient(90deg, #f97066, #f04438); }
+
+.recent-row { display: grid; grid-template-columns: 86px 1fr auto auto; gap: 10px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--line-2); cursor: pointer; font-size: 12.5px; }
+.recent-row:hover { background: #fafbff; }
+.recent-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.recent-time { color: var(--faint); font-size: 11.5px; }
+.recent-ms { color: var(--faint); font-size: 11.5px; text-align: right; }
+
+.usage-row { padding: 0 18px 12px; }
+.usage-top { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px; }
+.usage-bar { height: 6px; border-radius: 999px; background: #eef1f6; overflow: hidden; }
+.usage-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #9aa8f5, #6b7ef0); }
+
+.quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 4px 18px 18px; }
+.quick-item { display: flex; flex-direction: column; gap: 3px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; font-size: 13px; font-weight: 600; color: var(--ink); transition: all .12s; }
+.quick-item span { font-size: 11.5px; font-weight: 400; color: var(--faint); }
+.quick-item:hover { border-color: #c7d2fe; box-shadow: 0 6px 16px rgba(48, 86, 211, .08); transform: translateY(-1px); }
+
+/* ===== Skills ===== */
+.skills-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.skill-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px 14px; cursor: pointer; transition: all .15s; box-shadow: 0 1px 2px rgba(16, 24, 40, .03); display: flex; flex-direction: column; gap: 10px; }
+.skill-card:hover { border-color: #c7d2fe; box-shadow: 0 10px 24px rgba(48, 86, 211, .08); transform: translateY(-1px); }
+.sc-head { display: flex; align-items: flex-start; gap: 11px; }
+.sc-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--primary-soft); display: grid; place-items: center; font-size: 19px; flex-shrink: 0; }
+.sc-name { font-size: 15px; font-weight: 650; }
+.sc-id { font-size: 11px; color: var(--faint); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-top: 2px; }
+.sc-head .switch { margin-left: auto; }
+.sc-desc { font-size: 12.5px; color: var(--muted); line-height: 1.65; min-height: 20px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-tools { display: flex; flex-wrap: wrap; gap: 5px; min-height: 22px; align-items: center; }
+.sc-foot { display: flex; align-items: center; justify-content: space-between; border-top: 1px dashed var(--line); padding-top: 10px; margin-top: 2px; }
+.sc-time { font-size: 11px; color: var(--faint); }
+.sc-actions { display: flex; gap: 6px; }
+.empty-card { padding: 46px 20px; text-align: center; color: var(--muted); background: #fff; border: 1px dashed #d5dbe8; border-radius: 16px; font-size: 13px; line-height: 1.8; }
+
+/* switch */
+.switch { position: relative; display: inline-block; width: 38px; height: 22px; flex-shrink: 0; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider { position: absolute; cursor: pointer; inset: 0; background: #d5d9e2; transition: .2s; border-radius: 999px; }
+.slider:before { content: ""; position: absolute; height: 16px; width: 16px; left: 3px; top: 3px; background: #fff; transition: .2s; border-radius: 50%; box-shadow: 0 1px 3px rgba(16, 24, 40, .2); }
+.switch input:checked + .slider { background: var(--primary); }
+.switch input:checked + .slider:before { transform: translateX(16px); }
+
+/* ===== MCP ===== */
+.mcp-list { display: flex; flex-direction: column; gap: 12px; }
+.mcp-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; display: flex; gap: 16px; align-items: flex-start; }
+.mcp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.mcp-head { display: flex; align-items: flex-start; gap: 11px; }
+.mcp-ico { width: 40px; height: 40px; border-radius: 12px; background: #f4f3ff; display: grid; place-items: center; font-size: 18px; flex-shrink: 0; }
+.mcp-name { font-size: 14.5px; font-weight: 650; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mcp-id { font-size: 11px; color: var(--faint); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 400; }
+.mcp-desc { font-size: 12.5px; color: var(--muted); margin-top: 3px; line-height: 1.55; }
+.transport-badge { font-size: 10.5px; padding: 2px 8px; border-radius: 6px; background: #f2f4f7; color: #475467; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-left: auto; flex-shrink: 0; }
+.mcp-endpoint { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; color: #475467; background: #f8f9fc; border: 1px solid var(--line-2); border-radius: 8px; padding: 7px 10px; word-break: break-all; }
+.mcp-status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); flex-wrap: wrap; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; flex-shrink: 0; }
+.status-dot.connected { background: var(--green); box-shadow: 0 0 0 3px #d1fadf; }
+.status-dot.error { background: var(--red); box-shadow: 0 0 0 3px #fee4e2; }
+.mcp-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.mcp-tools code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; background: var(--primary-soft); color: #2f45b5; padding: 2px 7px; border-radius: 6px; }
+.mcp-error { font-size: 12px; color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: 8px; padding: 7px 10px; line-height: 1.55; word-break: break-word; }
+.mcp-actions { display: flex; flex-direction: column; gap: 7px; flex-shrink: 0; width: 96px; }
+.mcp-actions .btn { width: 100%; }
+
+/* ===== Tools ===== */
+.section-title { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 650; margin: 4px 2px 12px; }
+.section-title .count { font-size: 11.5px; color: var(--faint); font-weight: 500; }
+.tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
+.tool-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.tc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tc-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 650; color: #2f45b5; }
+.tc-cn { font-size: 12.5px; color: var(--ink-2); font-weight: 550; }
+.tc-desc { font-size: 12.5px; color: var(--muted); margin-top: 6px; line-height: 1.6; }
+.tc-params { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.param-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 7px; background: #f8f9fc; border: 1px solid var(--line-2); border-radius: 6px; color: #475467; }
+.param-chip code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink); }
+.param-chip .req { color: #b54708; font-weight: 600; }
+.param-chip .opt { color: var(--faint); }
+
+/* ===== Traces / tables ===== */
+.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.toolbar select.input { width: auto; min-width: 140px; }
+.toolbar-count { font-size: 12px; color: var(--faint); margin-left: auto; }
+.table-card { overflow: hidden; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.data-table th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 10px 14px; background: #fafbfd; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.data-table td { padding: 11px 14px; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
+.data-table tr:last-child td { border-bottom: none; }
+.data-table tbody tr { cursor: pointer; }
+.data-table tbody tr:hover { background: #fafbff; }
+.td-time { color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+.td-msg { max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.td-tools code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: #475467; background: #f4f5fa; border-radius: 4px; padding: 1px 5px; }
+.td-num { white-space: nowrap; color: var(--muted); }
+
+/* ===== Drawer ===== */
+.backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .35); z-index: 70; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.backdrop.show { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 96vw); background: #fff; z-index: 80;
+  transform: translateX(105%); transition: transform .25s ease; display: flex; flex-direction: column;
+  box-shadow: -20px 0 60px rgba(16, 24, 40, .18);
+}
+.drawer.open { transform: none; }
+.drawer-head { padding: 18px 22px 14px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-shrink: 0; }
+.drawer-title { font-size: 15.5px; font-weight: 650; margin: 0; }
+.drawer-sub { font-size: 11.5px; color: var(--faint); margin-top: 3px; line-height: 1.5; }
+.icon-btn { width: 30px; height: 30px; border-radius: 9px; border: none; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
+.icon-btn:hover { background: #f2f4f7; color: var(--ink); }
+.icon-btn svg { width: 16px; height: 16px; }
+.drawer-body { padding: 16px 22px 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+.drawer-foot { padding: 12px 22px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; flex-shrink: 0; background: #fff; }
+
+/* form */
+.form-section { display: flex; flex-direction: column; gap: 10px; }
+.form-section-title { font-size: 12px; font-weight: 650; color: var(--muted); letter-spacing: .3px; margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+.form-section-title:after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field > label { font-size: 12px; color: var(--ink-2); font-weight: 550; }
+.field .help { font-size: 11px; color: var(--faint); line-height: 1.5; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.auto-args-note { font-size: 11px; color: var(--faint); line-height: 1.55; background: #f8f9fc; border: 1px dashed var(--line); border-radius: 8px; padding: 7px 10px; }
+
+.tool-picker { display: flex; flex-wrap: wrap; gap: 7px; }
+.tool-pick { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 9px; font-size: 11.5px; cursor: pointer; color: var(--ink-2); transition: all .12s; user-select: none; }
+.tool-pick input { display: none; }
+.tool-pick code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; }
+.tool-pick:has(input:checked) { background: var(--primary-soft); border-color: #b8c4fb; color: #2f45b5; font-weight: 600; }
+
+.step-row { display: flex; gap: 8px; background: #fafbfe; border: 1px solid var(--line-2); border-radius: 11px; padding: 10px; }
+.step-num { width: 22px; height: 22px; border-radius: 50%; background: var(--primary-soft); color: #364fc7; font-size: 11.5px; font-weight: 650; display: grid; place-items: center; flex-shrink: 0; margin-top: 2px; }
+.step-fields { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.step-line { display: flex; gap: 6px; align-items: center; }
+.step-line.between { justify-content: space-between; }
+.step-line .input { height: 31px; padding: 4px 9px; font-size: 12px; }
+.step-line .input.short { max-width: 132px; }
+.step-remove { border: none; background: transparent; color: #b42318; font-size: 11.5px; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
+.step-remove:hover { background: #fef3f2; }
+.inline-check { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-2); cursor: pointer; }
+.add-step-btn { align-self: flex-start; margin-top: 2px; }
+.seg { display: flex; background: #f2f4f8; border-radius: 10px; padding: 3px; gap: 2px; }
+.seg label { flex: 1; text-align: center; font-size: 12px; padding: 6px 8px; border-radius: 8px; cursor: pointer; color: var(--muted); font-weight: 550; }
+.seg input { display: none; }
+.seg label:has(input:checked) { background: #fff; color: var(--primary); box-shadow: 0 1px 4px rgba(16, 24, 40, .1); }
+.empty-mini { font-size: 12px; color: var(--faint); padding: 10px; text-align: center; border: 1px dashed var(--line); border-radius: 9px; }
+
+/* trace detail */
+.trace-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tm-card { background: #f8faff; border: 1px solid #eef1f8; border-radius: 11px; padding: 9px 11px; }
+.tm-label { font-size: 11px; color: var(--muted); }
+.tm-value { font-size: 15px; font-weight: 650; margin-top: 2px; }
+.detail-section h3 { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .3px; }
+.verdict { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+.verdict.ok { background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
+.verdict.bad { background: #fef3f2; color: #b42318; border: 1px solid #fecdca; }
+.verdict.warn { background: #fffaeb; color: #b54708; border: 1px solid #fedf89; }
+.check-item { display: flex; gap: 10px; padding: 9px 10px; border-radius: 10px; background: #fafbfe; border: 1px solid #eef1f7; margin-bottom: 6px; align-items: flex-start; }
+.ci-icon { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex-shrink: 0; margin-top: 1px; }
+.ci-icon.pass { background: #d1fadf; color: #067647; }
+.ci-icon.fail { background: #fee4e2; color: #b42318; }
+.ci-icon.skip { background: #f2f4f7; color: #667085; }
+.ci-label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.ci-dim { font-size: 10.5px; color: var(--muted); background: #f2f4f7; border-radius: 5px; padding: 1px 6px; margin-left: 6px; font-weight: 500; }
+.ci-detail { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.55; }
+.ev-row { display: grid; grid-template-columns: 54px 20px 1fr; gap: 8px; font-size: 12.5px; padding: 6px 0; border-bottom: 1px dashed #eef1f7; align-items: flex-start; }
+.ev-ms { color: var(--faint); font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding-top: 1px; }
+.ev-ico { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; background: var(--primary-soft); color: #364fc7; }
+.ev-body { color: var(--ink-2); line-height: 1.55; word-break: break-word; }
+.ev-body code { background: #f2f4f9; border-radius: 4px; padding: 0 4px; font-size: 11.5px; }
+.ev-json { color: var(--faint); font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-top: 2px; word-break: break-all; }
+pre.raw { background: #0f172a; color: #dbe3f5; padding: 13px; border-radius: 12px; font-size: 11.5px; overflow: auto; max-height: 300px; line-height: 1.5; }
+details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+
+.toast {
+  position: fixed; top: 20px; left: 50%; transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
+  background: #111827; color: #fff; padding: 9px 16px; border-radius: 10px; font-size: 13px; z-index: 200;
+  transition: all .22s; box-shadow: 0 10px 30px rgba(0, 0, 0, .2);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.error { background: #b42318; }
+.modal-mask { position: fixed; inset: 0; z-index: 190; background: rgba(15, 23, 42, .4); display: none; place-items: center; padding: 20px; }
+.modal-mask.show { display: grid; }
+.modal { background: #fff; border-radius: 16px; padding: 20px; width: min(380px, 100%); box-shadow: 0 24px 60px rgba(16, 24, 40, .25); }
+.modal-title { font-size: 15px; font-weight: 650; margin: 0 0 6px; }
+.modal-text { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 0 0 16px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.loading { padding: 44px 0; text-align: center; color: var(--faint); font-size: 13px; }
+.spinner { width: 16px; height: 16px; border: 2px solid #dbe2f5; border-top-color: var(--primary); border-radius: 50%; display: inline-block; vertical-align: -3px; margin-right: 8px; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 1080px) {
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-grid { grid-template-columns: 1fr; }
+  .skills-grid, .tool-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .side { display: none; }
+  .header { padding: 16px 16px 10px; flex-wrap: wrap; }
+  .view-root { padding: 14px 16px 30px; }
+  .mcp-card { flex-direction: column; }
+  .mcp-actions { flex-direction: row; width: 100%; }
+  .stats-grid { grid-template-columns: 1fr 1fr; }
+  .recent-row { grid-template-columns: 70px 1fr auto; }
+  .recent-ms { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10.6l-4.2 3.1c-.66.49-1.6.02-1.6-.81V6.5Z" fill="#fff"/><path d="M8.5 9h7M8.5 11.8h4.2" stroke="#3056d3" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">TAgent 控制台</div>
+        <div class="brand-sub">客服 Agent 管理后台</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <div class="nav-label">工作台</div>
+      <a class="nav-item" data-view="overview" href="#/overview">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+        概览
+      </a>
+      <a class="nav-item" data-view="skills" href="#/skills">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
+        技能 Skills <span class="nav-count" id="navSkillCount"></span>
+      </a>
+      <a class="nav-item" data-view="mcp" href="#/mcp">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8ZM12 18v4"/></svg>
+        MCP 服务 <span class="nav-count" id="navMcpCount"></span>
+      </a>
+      <a class="nav-item" data-view="tools" href="#/tools">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+        工具库
+      </a>
+      <a class="nav-item" data-view="traces" href="#/traces">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
+        运行记录
+      </a>
+    </nav>
+    <div class="side-bottom">
+      <div class="mode-card">
+        <span class="mode-dot" id="modeDot"></span>
+        <div style="flex:1">
+          <div class="mode-text" id="modeText">演示模式</div>
+          <div class="mode-sub" id="modeSub">SOP 规则引擎</div>
+        </div>
+      </div>
+      <a class="out-link" href="/chat">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/></svg>
+        打开用户页面
+      </a>
+    </div>
+  </aside>
+
+  <main class="content">
+    <header class="header">
+      <div>
+        <h1 id="pageTitle">概览</h1>
+        <p id="pageSub"></p>
+      </div>
+      <div class="header-actions" id="headerActions"></div>
+    </header>
+    <div class="view-root" id="viewRoot"></div>
+  </main>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div style="min-width:0">
+      <h2 class="drawer-title" id="drawerTitle"></h2>
+      <div class="drawer-sub" id="drawerSub"></div>
+    </div>
+    <button class="icon-btn" id="drawerClose" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot" id="drawerFoot" style="display:none"></div>
+</aside>
+
+<div class="toast" id="toast"></div>
+<div class="modal-mask" id="confirmModal">
+  <div class="modal">
+    <h3 class="modal-title" id="confirmTitle">确认操作</h3>
+    <p class="modal-text" id="confirmText"></p>
+    <div class="modal-actions">
+      <button class="btn" id="confirmCancel" type="button">取消</button>
+      <button class="btn danger" id="confirmOk" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const viewRoot = $('viewRoot');
+
+  const state = {
+    view: 'overview',
+    overview: null,
+    skills: [],
+    mcp: [],
+    tools: { builtin: [], mcp: [] },
+    traces: [],
+    filters: { skill: '', result: '' },
+    skillDraft: null,
+    mcpDraft: null,
+  };
+
+  // ---------------- utils ----------------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function toast(msg, isError) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.toggle('error', !!isError);
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+  async function api(path, opts) {
+    const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {}));
+    if (!res.ok) {
+      let detail = '';
+      try { detail = (await res.json()).detail || ''; } catch (e) { /* ignore */ }
+      throw new Error(detail || ('请求失败 ' + res.status));
+    }
+    return res.json();
+  }
+  function confirmDialog(title, text, okLabel) {
+    return new Promise((resolve) => {
+      $('confirmTitle').textContent = title;
+      $('confirmText').textContent = text;
+      $('confirmOk').textContent = okLabel || '确定';
+      $('confirmModal').classList.add('show');
+      const done = (val) => {
+        $('confirmModal').classList.remove('show');
+        $('confirmOk').onclick = null;
+        $('confirmCancel').onclick = null;
+        resolve(val);
+      };
+      $('confirmOk').onclick = () => done(true);
+      $('confirmCancel').onclick = () => done(false);
+    });
+  }
+  function fmtTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    const p = (n) => String(n).padStart(2, '0');
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function fmtFullTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    const p = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function splitCsv(v) {
+    return String(v || '').split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
+  }
+  function parseKV(text, sepRe) {
+    const out = {};
+    String(text || '').split(/\n/).forEach((line) => {
+      const t = line.trim();
+      if (!t) return;
+      const m = t.match(sepRe);
+      if (m) out[m[1].trim()] = m[2].trim();
+    });
+    return out;
+  }
+  function lines(text) {
+    return String(text || '').split(/\n/).map((s) => s.trim()).filter(Boolean);
+  }
+
+  // ---------------- drawer ----------------
+  function openDrawer(opts) {
+    $('drawerTitle').textContent = opts.title || '';
+    $('drawerSub').textContent = opts.sub || '';
+    $('drawerBody').innerHTML = opts.body || '';
+    const foot = $('drawerFoot');
+    if (opts.foot) { foot.innerHTML = opts.foot; foot.style.display = 'flex'; }
+    else { foot.innerHTML = ''; foot.style.display = 'none'; }
+    $('drawer').classList.add('open');
+    $('backdrop').classList.add('show');
+    $('drawer').setAttribute('aria-hidden', 'false');
+  }
+  function closeDrawer() {
+    $('drawer').classList.remove('open');
+    $('backdrop').classList.remove('show');
+    $('drawer').setAttribute('aria-hidden', 'true');
+  }
+
+  // ---------------- router / header ----------------
+  const VIEW_META = {
+    overview: { title: '概览', sub: '技能、MCP 服务与评测指标一览' },
+    skills: { title: '技能 Skills', sub: '维护客服技能的触发词、SOP 步骤、回复模板与评测配置' },
+    mcp: { title: 'MCP 服务', sub: '管理已接入的 MCP 服务，测试连通性并发现可用工具' },
+    tools: { title: '工具库', sub: '内置工具与 MCP 服务发现的工具' },
+    traces: { title: '运行记录', sub: '每一轮对话的执行过程与确定性评测结果' },
+  };
+
+  function applyRoute() {
+    const raw = location.hash.replace(/^#\/?/, '') || 'overview';
+    const view = VIEW_META[raw] ? raw : 'overview';
+    state.view = view;
+    document.querySelectorAll('.nav-item').forEach((el) => el.classList.toggle('active', el.dataset.view === view));
+    renderHeader(view);
+    loadView(view);
+  }
+
+  function renderHeader(view) {
+    $('pageTitle').textContent = VIEW_META[view].title;
+    $('pageSub').textContent = VIEW_META[view].sub;
+    const actions = {
+      overview: '<button class="btn" id="actRefresh">刷新</button>',
+      skills: '<button class="btn primary" id="actNewSkill">+ 新建技能</button>',
+      mcp: '<button class="btn primary" id="actNewMcp">+ 添加 MCP 服务</button>',
+      tools: '<button class="btn" id="actRefresh">刷新</button>',
+      traces: '<button class="btn" id="actRefresh">刷新</button>',
+    };
+    $('headerActions').innerHTML = actions[view] || '';
+    const refresh = $('actRefresh');
+    if (refresh) refresh.onclick = () => loadView(view);
+    const newSkill = $('actNewSkill');
+    if (newSkill) newSkill.onclick = () => openSkillEditor(null);
+    const newMcp = $('actNewMcp');
+    if (newMcp) newMcp.onclick = () => openMcpEditor(null);
+  }
+
+  function loadView(view) {
+    if (view === 'overview') loadOverview();
+    else if (view === 'skills') loadSkillsView();
+    else if (view === 'mcp') loadMcpView();
+    else if (view === 'tools') loadToolsView();
+    else if (view === 'traces') loadTracesView();
+  }
+
+  function loadingHtml(text) { return '<div class="loading"><span class="spinner"></span>' + esc(text || '加载中…') + '</div>'; }
+  function errorHtml(message) { return '<div class="empty-card">加载失败：' + esc(message) + '</div>'; }
+
+  // ---------------- overview ----------------
+  async function loadOverview() {
+    viewRoot.innerHTML = loadingHtml();
+    try {
+      state.overview = await api('/api/overview');
+      renderOverview();
+      updateNavCounts(state.overview);
+      applyModeUI(state.overview.mode);
+    } catch (e) { viewRoot.innerHTML = errorHtml(e.message); }
+  }
+
+  function updateNavCounts(o) {
+    if (!o || !o.counts) return;
+    $('navSkillCount').textContent = o.counts.skills_total;
+    $('navMcpCount').textContent = o.counts.mcp_total;
+  }
+
+  function applyModeUI(mode) {
+    if (!mode) return;
+    if (mode.type === 'llm') {
+      $('modeDot').classList.add('llm');
+      $('modeText').textContent = '在线模式';
+      $('modeSub').textContent = mode.model ? ('模型：' + mode.model) : '已接入 LLM';
+    } else {
+      $('modeDot').classList.remove('llm');
+      $('modeText').textContent = '演示模式';
+      $('modeSub').textContent = 'SOP 规则引擎';
+    }
+  }
+
+  function pctText(v) { return v == null ? '—' : Math.round(v * 100) + '%'; }
+
+  function renderOverview() {
+    const o = state.overview;
+    const c = o.counts || {};
+    const m = o.metrics || {};
+    const stats = [
+      { label: '评测通过率', value: pctText(m.pass_rate), sub: m.graded ? (m.passed + ' / ' + m.graded + ' 次已评测运行通过') : '暂无已评测运行', icon: '✓', cls: 'green' },
+      { label: '累计运行', value: c.traces == null ? 0 : c.traces, sub: (c.sessions || 0) + ' 个会话 · 平均 ' + (m.avg_tool_calls || 0) + ' 次工具调用', icon: '↯', cls: '' },
+      { label: '平均耗时', value: (m.avg_latency_ms || 0) + ' ms', sub: '平均 LLM 轮次 ' + (m.avg_llm_rounds || 0), icon: '◷', cls: 'amber' },
+      { label: '平均 Token', value: m.avg_tokens == null ? 0 : m.avg_tokens, sub: '累计 Token ' + (m.total_tokens || 0), icon: '⌁', cls: 'violet' },
+    ];
+    let html = '<div class="view-inner">';
+    html += '<div class="stat-grid">' + stats.map((s) =>
+      '<div class="stat-card"><div class="stat-top"><span class="stat-label">' + esc(s.label) + '</span><span class="stat-ico ' + s.cls + '">' + s.icon + '</span></div>' +
+      '<div class="stat-value">' + esc(s.value) + '</div><div class="stat-sub">' + esc(s.sub) + '</div></div>').join('') + '</div>';
+
+    // recent runs + dimensions
+    html += '<div class="dash-grid">';
+    html += '<div class="card"><div class="card-head"><h2>最近运行</h2><a class="card-link" href="#/traces">查看全部 →</a></div>';
+    const recent = o.recent_traces || [];
+    if (!recent.length) {
+      html += '<div class="empty-mini" style="margin:0 18px 18px">还没有运行记录，去用户页面发一条消息试试吧。</div>';
+    } else {
+      recent.forEach((t) => {
+        html += '<div class="recent-row" data-trace-id="' + esc(t.id) + '">' +
+          '<span class="recent-time">' + esc(fmtTime(t.created_at)) + '</span>' +
+          '<span class="recent-msg">' + esc(t.user_message || '') + '</span>' +
+          '<span>' + (t.skill_name ? '<span class="chip">' + esc(t.skill_name) + '</span>' : '<span class="badge muted">未命中</span>') + '</span>' +
+          '<span class="recent-ms">' + esc((t.latency_ms || 0) + ' ms') + '</span>' +
+          '</div>';
+      });
+    }
+    html += '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>评测维度</h2><span class="hint">确定性 Grader 口径</span></div>';
+    const dims = o.dimensions || [];
+    if (!dims.length) {
+      html += '<div class="empty-mini" style="margin:0 18px 18px">暂无评测数据</div>';
+    } else {
+      dims.forEach((d) => {
+        const pct = d.pass_rate == null ? 0 : Math.round(d.pass_rate * 100);
+        const cls = pct >= 80 ? '' : (pct >= 50 ? ' mid' : ' low');
+        html += '<div class="dim-row"><div class="dim-top"><b>' + esc(d.name) + '</b><span class="muted">' + d.passed + ' / ' + d.total + ' · ' + pct + '%</span></div>' +
+          '<div class="dim-bar"><div class="dim-fill' + cls + '" style="width:' + Math.min(pct, 100) + '%"></div></div></div>';
+      });
+    }
+    html += '</div></div>';
+
+    // usage + quick links
+    html += '<div class="dash-grid even">';
+    html += '<div class="card"><div class="card-head"><h2>技能使用分布</h2><span class="hint">全部运行</span></div>';
+    const usage = o.skill_usage || [];
+    if (!usage.length) {
+      html += '<div class="empty-mini" style="margin:0 18px 18px">暂无数据</div>';
+    } else {
+      const max = Math.max.apply(null, usage.map((u) => u.runs).concat([1]));
+      usage.forEach((u) => {
+        const pct = Math.round(u.runs / max * 100);
+        html += '<div class="usage-row"><div class="usage-top"><span>' + esc(u.name) + '</span><span class="muted">' + u.runs + ' 次</span></div>' +
+          '<div class="usage-bar"><div class="usage-fill" style="width:' + Math.max(pct, 4) + '%"></div></div></div>';
+      });
+    }
+    html += '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>快捷管理</h2></div><div class="quick-grid">' +
+      '<a class="quick-item" href="#/skills">📦 技能管理<span>配置 SOP / 触发词 / 评测项</span></a>' +
+      '<a class="quick-item" href="#/mcp">🔌 MCP 服务<span>添加服务并测试连接</span></a>' +
+      '<a class="quick-item" href="#/tools">🧰 工具库<span>查看 6 个内置工具</span></a>' +
+      '<a class="quick-item" href="/chat" target="_blank" rel="noopener">💬 用户页面<span>打开客服对话页 ↗</span></a>' +
+      '</div></div>';
+    html += '</div></div>';
+    viewRoot.innerHTML = html;
+  }
+
+  // ---------------- skills ----------------
+  async function loadSkillsView() {
+    viewRoot.innerHTML = loadingHtml();
+    try {
+      const [sk, tl] = await Promise.all([api('/api/skills'), api('/api/tools')]);
+      state.skills = sk.items || [];
+      state.tools = tl;
+      renderSkills();
+    } catch (e) { viewRoot.innerHTML = errorHtml(e.message); }
+  }
+
+  function renderSkills() {
+    const skills = state.skills || [];
+    let html = '<div class="view-inner">';
+    if (!skills.length) {
+      html += '<div class="empty-card">还没有配置技能。<br>点击右上角「新建技能」创建第一个技能吧。</div>';
+    } else {
+      html += '<div class="skills-grid">' + skills.map((s) => {
+        const stepCount = (s.steps || []).length;
+        const trigCount = (s.triggers || []).length;
+        const tools = s.allowed_tools || [];
+        return '<div class="skill-card" data-edit-skill="' + esc(s.id) + '">' +
+          '<div class="sc-head">' +
+          '<div class="sc-icon">' + esc(s.icon || '🛍️') + '</div>' +
+          '<div style="min-width:0;flex:1"><div class="sc-name">' + esc(s.name) + (s.enabled ? '' : ' <span class="badge muted" style="vertical-align:2px">已停用</span>') + '</div>' +
+          '<div class="sc-id">' + esc(s.id) + ' · v' + (s.version || 1) + '</div></div>' +
+          '<label class="switch" title="启用 / 停用"><input type="checkbox" data-toggle-skill="' + esc(s.id) + '" ' + (s.enabled ? 'checked' : '') + '><span class="slider"></span></label>' +
+          '</div>' +
+          '<div class="sc-desc">' + esc(s.description || '暂无描述') + '</div>' +
+          '<div class="sc-chips"><span class="mini-chip">' + esc(s.category || '通用') + '</span><span class="mini-chip">' + stepCount + ' 步 SOP</span><span class="mini-chip">' + trigCount + ' 个触发词</span></div>' +
+          '<div class="sc-tools">' + (tools.length ? tools.map((t) => '<code class="tool-code">' + esc(t) + '</code>').join('') : '<span class="faint" style="font-size:11.5px">未配置可用工具</span>') + '</div>' +
+          '<div class="sc-foot"><span class="sc-time">更新于 ' + esc(fmtTime(s.updated_at)) + '</span>' +
+          '<div class="sc-actions"><button class="btn sm" type="button" data-edit-skill-btn="' + esc(s.id) + '">编辑</button>' +
+          '<button class="btn sm danger-ghost" type="button" data-del-skill="' + esc(s.id) + '">删除</button></div></div>' +
+          '</div>';
+      }).join('') + '</div>';
+    }
+    html += '</div>';
+    viewRoot.innerHTML = html;
+  }
+
+  function skillPayload(s) {
+    const g = s.grader || {};
+    return {
+      name: s.name,
+      description: s.description || '',
+      category: s.category || '通用',
+      icon: s.icon || '🛍️',
+      enabled: !!s.enabled,
+      triggers: s.triggers || [],
+      allowed_tools: s.allowed_tools || [],
+      instructions: s.instructions || '',
+      steps: (s.steps || []).map((st) => ({ id: st.id || '', title: st.title || '', tool: st.tool || null, args: st.args || {}, when: st.when || null, save_as: st.save_as || null, confirm: !!st.confirm })),
+      reply_template: s.reply_template || '',
+      grader: {
+        required_tools: g.required_tools == null ? null : g.required_tools,
+        forbidden_tools: g.forbidden_tools || [],
+        max_tool_calls: g.max_tool_calls == null ? null : g.max_tool_calls,
+        output_contains: g.output_contains || [],
+      },
+    };
+  }
+
+  async function toggleSkill(id, enabled) {
+    const skill = state.skills.find((s) => s.id === id);
+    if (!skill) return;
+    try {
+      await api('/api/skills/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(skillPayload(Object.assign({}, skill, { enabled: enabled }))) });
+      toast(enabled ? '已启用技能「' + skill.name + '」' : '已停用技能「' + skill.name + '」');
+      await loadSkillsView();
+    } catch (e) {
+      toast(e.message || '操作失败', true);
+      await loadSkillsView();
+    }
+  }
+
+  async function deleteSkill(id) {
+    const skill = state.skills.find((s) => s.id === id);
+    const ok = await confirmDialog('删除技能', '确定删除技能「' + (skill ? skill.name : id) + '」吗？删除后不可恢复，相关会话将无法再路由到该技能。', '删除');
+    if (!ok) return;
+    try {
+      await api('/api/skills/' + encodeURIComponent(id), { method: 'DELETE' });
+      toast('技能已删除');
+      await loadSkillsView();
+    } catch (e) { toast(e.message || '删除失败', true); }
+  }
+
+  // ----- skill editor -----
+  function openSkillEditor(skillId) {
+    const src = skillId ? state.skills.find((s) => s.id === skillId) : null;
+    const draft = src ? JSON.parse(JSON.stringify(src)) : {
+      id: '', name: '', description: '', category: '订单服务', icon: '🛍️', enabled: true,
+      triggers: [], allowed_tools: [], instructions: '', reply_template: '',
+      steps: [{ id: '', title: '', tool: null, args: {}, when: null, save_as: null, confirm: false }],
+      grader: { required_tools: null, forbidden_tools: [], max_tool_calls: null, output_contains: [] },
+    };
+    draft.steps = draft.steps || [];
+    draft.grader = Object.assign({ required_tools: null, forbidden_tools: [], max_tool_calls: null, output_contains: [] }, draft.grader || {});
+    state.skillDraft = { editing: !!src, id: src ? src.id : '', steps: draft.steps };
+
+    const cats = ['订单服务', '政策咨询', '售后服务', '人工服务', '通用'];
+    const toolPicks = state.tools.builtin.map((t) => {
+      const checked = (draft.allowed_tools || []).indexOf(t.id) >= 0;
+      return '<label class="tool-pick" title="' + esc(t.description || '') + '"><input type="checkbox" value="' + esc(t.id) + '" ' + (checked ? 'checked' : '') + '><code>' + esc(t.id) + '</code></label>';
+    }).join('');
+
+    const body = '' +
+      '<div class="form-section">' +
+      '<div class="form-section-title">基础信息</div>' +
+      '<div class="grid-2">' +
+      '<div class="field"><label>技能名称 *</label><input class="input" id="sf-name" value="' + esc(draft.name) + '" placeholder="例如：订单物流查询"></div>' +
+      '<div class="field"><label>技能 ID' + (src ? '（不可修改）' : '（可留空自动生成）') + '</label><input class="input mono" id="sf-id" value="' + esc(draft.id) + '" placeholder="order_logistics" ' + (src ? 'disabled' : '') + '></div>' +
+      '</div>' +
+      '<div class="grid-3">' +
+      '<div class="field"><label>分类</label><input class="input" id="sf-category" list="sf-cat-list" value="' + esc(draft.category) + '"><datalist id="sf-cat-list">' + cats.map((c) => '<option value="' + c + '">').join('') + '</datalist></div>' +
+      '<div class="field"><label>图标（emoji）</label><input class="input" id="sf-icon" value="' + esc(draft.icon) + '" maxlength="4"></div>' +
+      '<div class="field"><label>状态</label><div style="display:flex;align-items:center;gap:8px;height:34px"><label class="switch"><input type="checkbox" id="sf-enabled" ' + (draft.enabled ? 'checked' : '') + '><span class="slider"></span></label><span style="font-size:12px;color:var(--muted)">启用该技能</span></div></div>' +
+      '</div>' +
+      '<div class="field"><label>描述</label><textarea class="input" id="sf-desc" rows="2" placeholder="用一两句话说明这个技能解决什么问题">' + esc(draft.description) + '</textarea></div>' +
+      '</div>' +
+
+      '<div class="form-section">' +
+      '<div class="form-section-title">触发方式</div>' +
+      '<div class="field"><label>触发词（逗号 / 顿号分隔）</label><input class="input" id="sf-triggers" value="' + esc((draft.triggers || []).join('，')) + '" placeholder="物流，快递，到哪，订单"><div class="help">用户消息包含任意触发词即命中该技能，命中长度越长得分越高；技能 ID / 名称被直接提到时强制命中。</div></div>' +
+      '</div>' +
+
+      '<div class="form-section">' +
+      '<div class="form-section-title">可用工具</div>' +
+      '<div class="tool-picker" id="sf-tools">' + (toolPicks || '<span class="faint">暂无内置工具</span>') + '</div>' +
+      '</div>' +
+
+      '<div class="form-section">' +
+      '<div class="form-section-title">技能指令（供 LLM 在线模式使用）</div>' +
+      '<div class="field"><textarea class="input" id="sf-instructions" rows="3" placeholder="告诉模型该如何使用这些工具、边界在哪里、何时转人工…">' + esc(draft.instructions) + '</textarea></div>' +
+      '</div>' +
+
+      '<div class="form-section">' +
+      '<div class="form-section-title">SOP 步骤（演示模式按此确定性执行）</div>' +
+      '<div id="stepsBox" style="display:flex;flex-direction:column;gap:8px"></div>' +
+      '<button type="button" class="btn sm add-step-btn" id="addStepBtn">+ 添加步骤</button>' +
+      '<div class="auto-args-note">参数自动填充：步骤 args 留空时，会按工具参数名从用户消息实体（order_id / phone / topic / message）和上游结果（$order.id 这类引用）自动取值。条件表达式为空表示总是执行，例如：order.get(\'status\') == \'已签收\'。</div>' +
+      '</div>' +
+
+      '<div class="form-section">' +
+      '<div class="form-section-title">回复模板（Jinja2，可留空用默认摘要）</div>' +
+      '<div class="field"><textarea class="input mono" id="sf-template" rows="6" placeholder="可用变量：各步骤的 save_as（如 order、logistics、policy）、实体变量（order_id、topic、message）、default_summary">' + esc(draft.reply_template) + '</textarea></div>' +
+      '</div>' +
+
+      '<div class="form-section">' +
+      '<div class="form-section-title">评测配置（确定性 Grader）</div>' +
+      '<div class="field"><label>必需工具（逗号分隔；留空则由 SOP 步骤自动推导）</label><input class="input" id="sf-req" value="' + esc((draft.grader.required_tools || []).join('，')) + '" placeholder="例如：query_order，query_logistics"></div>' +
+      '<div class="grid-2">' +
+      '<div class="field"><label>禁止工具</label><input class="input" id="sf-forbid" value="' + esc((draft.grader.forbidden_tools || []).join('，')) + '" placeholder="例如：apply_refund"></div>' +
+      '<div class="field"><label>最大工具调用次数</label><input class="input" id="sf-maxcalls" type="number" min="1" max="20" value="' + esc(draft.grader.max_tool_calls == null ? '' : draft.grader.max_tool_calls) + '" placeholder="留空自动"></div>' +
+      '</div>' +
+      '<div class="field"><label>输出必须包含的关键词</label><input class="input" id="sf-output-kw" value="' + esc((draft.grader.output_contains || []).join('，')) + '" placeholder="例如：退款单号"></div>' +
+      '</div>';
+
+    const foot = '<button class="btn" type="button" id="sfCancel">取消</button><button class="btn primary" type="button" id="sfSave">保存技能</button>';
+
+    openDrawer({
+      title: src ? ('编辑技能 · ' + src.name) : '新建技能',
+      sub: src ? (src.id + ' · v' + (src.version || 1)) : '配置一个可被路由的客服技能（SOP + 模板 + 评测项）',
+      body: body,
+      foot: foot,
+    });
+
+    renderStepsBox();
+
+    $('stepsBox').addEventListener('input', onStepFieldChange);
+    $('stepsBox').addEventListener('change', onStepFieldChange);
+    $('stepsBox').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove-step]');
+      if (!btn) return;
+      state.skillDraft.steps.splice(Number(btn.dataset.removeStep), 1);
+      renderStepsBox();
+    });
+    $('addStepBtn').onclick = () => {
+      state.skillDraft.steps.push({ id: '', title: '', tool: null, args: {}, when: null, save_as: null, confirm: false });
+      renderStepsBox();
+    };
+    $('sfCancel').onclick = closeDrawer;
+    $('sfSave').onclick = saveSkillFromForm;
+  }
+
+  function onStepFieldChange(e) {
+    const row = e.target.closest('.step-row');
+    if (!row) return;
+    const i = Number(row.dataset.i);
+    const field = e.target.dataset.field;
+    if (!field) return;
+    const st = state.skillDraft.steps[i];
+    if (!st) return;
+    if (field === 'confirm') st.confirm = e.target.checked;
+    else if (field === 'tool') {
+      const val = e.target.value || null;
+      if (val !== st.tool) { st.tool = val; st.args = {}; }
+    } else st[field] = e.target.value;
+  }
+
+  function renderStepsBox() {
+    const box = $('stepsBox');
+    if (!box) return;
+    const tools = state.tools.builtin || [];
+    const rows = state.skillDraft.steps.map((st, i) => {
+      const opts = ['<option value="">（无工具 / 纯回复）</option>'].concat(tools.map((t) =>
+        '<option value="' + esc(t.id) + '"' + (st.tool === t.id ? ' selected' : '') + '>' + esc(t.id) + ' · ' + esc(t.name) + '</option>')).join('');
+      return '<div class="step-row" data-i="' + i + '">' +
+        '<div class="step-num">' + (i + 1) + '</div>' +
+        '<div class="step-fields">' +
+        '<div class="step-line"><input class="input" data-field="title" placeholder="步骤名称（如：查询订单）" value="' + esc(st.title || '') + '">' +
+        '<select class="input" data-field="tool" style="max-width:210px">' + opts + '</select></div>' +
+        '<div class="step-line"><input class="input" data-field="when" placeholder="条件（可空）：order.get(\'status\') == \'已签收\'" value="' + esc(st.when || '') + '">' +
+        '<input class="input short" data-field="save_as" placeholder="结果变量名" value="' + esc(st.save_as || '') + '"></div>' +
+        '<div class="step-line between"><label class="inline-check"><input type="checkbox" data-field="confirm" ' + (st.confirm ? 'checked' : '') + '> 写操作，执行前需用户确认</label>' +
+        '<button type="button" class="step-remove" data-remove-step="' + i + '">删除步骤</button></div>' +
+        '</div></div>';
+    }).join('');
+    box.innerHTML = rows || '<div class="empty-mini">还没有 SOP 步骤，点击下方「添加步骤」。</div>';
+  }
+
+  async function saveSkillFromForm() {
+    const draft = state.skillDraft;
+    const name = $('sf-name').value.trim();
+    if (!name) { toast('请填写技能名称', true); $('sf-name').focus(); return; }
+    const editing = draft.editing;
+    const payload = {
+      name: name,
+      description: $('sf-desc').value.trim(),
+      category: $('sf-category').value.trim() || '通用',
+      icon: $('sf-icon').value.trim() || '🛍️',
+      enabled: $('sf-enabled').checked,
+      triggers: splitCsv($('sf-triggers').value),
+      allowed_tools: Array.from(document.querySelectorAll('#sf-tools input:checked')).map((i) => i.value),
+      instructions: $('sf-instructions').value,
+      steps: draft.steps.map((st) => ({ id: st.id || '', title: st.title || '', tool: st.tool || null, args: st.args || {}, when: (st.when || '').trim() || null, save_as: (st.save_as || '').trim() || null, confirm: !!st.confirm })),
+      reply_template: $('sf-template').value,
+      grader: {
+        required_tools: splitCsv($('sf-req').value).length ? splitCsv($('sf-req').value) : null,
+        forbidden_tools: splitCsv($('sf-forbid').value),
+        max_tool_calls: $('sf-maxcalls').value ? parseInt($('sf-maxcalls').value, 10) : null,
+        output_contains: splitCsv($('sf-output-kw').value),
+      },
+    };
+    if (!editing) {
+      const idVal = $('sf-id').value.trim();
+      if (idVal) payload.id = idVal;
+    }
+    try {
+      if (editing) {
+        await api('/api/skills/' + encodeURIComponent(draft.id), { method: 'PUT', body: JSON.stringify(payload) });
+        toast('技能已保存');
+      } else {
+        const created = await api('/api/skills', { method: 'POST', body: JSON.stringify(payload) });
+        toast('已创建技能「' + created.name + '」');
+      }
+      closeDrawer();
+      await loadSkillsView();
+    } catch (e) { toast(e.message || '保存失败', true); }
+  }
+
+  // ---------------- MCP ----------------
+  async function loadMcpView() {
+    viewRoot.innerHTML = loadingHtml();
+    try {
+      const data = await api('/api/mcp');
+      state.mcp = data.items || [];
+      renderMcp();
+    } catch (e) { viewRoot.innerHTML = errorHtml(e.message); }
+  }
+
+  function mcpEndpoint(m) {
+    if ((m.transport || 'stdio') === 'stdio') {
+      return ((m.command || 'python') + ' ' + (m.args || []).join(' ')).trim();
+    }
+    return m.url || '（未填写 URL）';
+  }
+
+  function mcpStatusHtml(m) {
+    const t = m.last_checked ? fmtFullTime(m.last_checked) : '';
+    if (m.status === 'connected') {
+      return '<span class="status-dot connected"></span><span>已连接 · ' + ((m.tools || []).length) + ' 个工具' + (t ? ' · 最近测试 ' + esc(t) : '') + '</span>';
+    }
+    if (m.status === 'error') {
+      return '<span class="status-dot error"></span><span>连接失败' + (t ? ' · 最近测试 ' + esc(t) : '') + '</span>';
+    }
+    return '<span class="status-dot"></span><span>未测试 · 点击「测试连接」验证可用性</span>';
+  }
+
+  function renderMcp() {
+    const list = state.mcp || [];
+    let html = '<div class="view-inner">';
+    if (!list.length) {
+      html += '<div class="empty-card">还没有接入 MCP 服务。<br>点击右上角「添加 MCP 服务」接入一个 stdio 或 HTTP / SSE 服务。</div>';
+    } else {
+      html += '<div class="mcp-list">' + list.map((m) => {
+        const transport = m.transport || 'stdio';
+        const toolsHtml = (m.tools || []).map((t) => '<code title="' + esc(t.description || '') + '">' + esc(t.name) + '</code>').join('');
+        const errHtml = (m.status === 'error' && m.last_error) ? '<div class="mcp-error">' + esc(m.last_error) + '</div>' : '';
+        return '<div class="mcp-card">' +
+          '<div class="mcp-main">' +
+          '<div class="mcp-head"><div class="mcp-ico">🔌</div><div style="min-width:0;flex:1">' +
+          '<div class="mcp-name">' + esc(m.name) + ' <span class="mcp-id">' + esc(m.id) + '</span>' +
+          (m.enabled ? '' : ' <span class="badge muted">已停用</span>') + '</div>' +
+          '<div class="mcp-desc">' + esc(m.description || '') + '</div></div>' +
+          '<span class="transport-badge">' + esc(transport) + '</span></div>' +
+          '<div class="mcp-endpoint">' + esc(mcpEndpoint(m)) + '</div>' +
+          '<div class="mcp-status">' + mcpStatusHtml(m) + '</div>' +
+          errHtml +
+          (toolsHtml ? '<div class="mcp-tools">' + toolsHtml + '</div>' : '') +
+          '</div>' +
+          '<div class="mcp-actions">' +
+          '<button class="btn primary-ghost" type="button" data-test-mcp="' + esc(m.id) + '">测试连接</button>' +
+          '<button class="btn sm" type="button" data-edit-mcp="' + esc(m.id) + '">编辑</button>' +
+          '<button class="btn sm danger-ghost" type="button" data-del-mcp="' + esc(m.id) + '">删除</button>' +
+          '</div></div>';
+      }).join('') + '</div>';
+    }
+    html += '</div>';
+    viewRoot.innerHTML = html;
+  }
+
+  async function testMcp(id) {
+    const btn = document.querySelector('[data-test-mcp="' + id + '"]');
+    if (btn) { btn.disabled = true; btn.textContent = '测试中…'; }
+    try {
+      const res = await api('/api/mcp/' + encodeURIComponent(id) + '/test', { method: 'POST' });
+      if (res.ok) toast('连接成功，发现 ' + ((res.server && res.server.tools) || []).length + ' 个工具');
+      else toast('连接失败：' + (res.error || '未知错误'), true);
+    } catch (e) { toast(e.message || '测试失败', true); }
+    await loadMcpView();
+  }
+
+  async function deleteMcp(id) {
+    const m = state.mcp.find((x) => x.id === id);
+    const ok = await confirmDialog('删除 MCP 服务', '确定删除「' + (m ? m.name : id) + '」吗？已发现的工具也会一并移除。', '删除');
+    if (!ok) return;
+    try {
+      await api('/api/mcp/' + encodeURIComponent(id), { method: 'DELETE' });
+      toast('MCP 服务已删除');
+      await loadMcpView();
+    } catch (e) { toast(e.message || '删除失败', true); }
+  }
+
+  function openMcpEditor(mcpId) {
+    const src = mcpId ? state.mcp.find((m) => m.id === mcpId) : null;
+    const d = src ? JSON.parse(JSON.stringify(src)) : {
+      id: '', name: '', description: '', transport: 'stdio', command: 'python', args: [],
+      env: {}, url: '', headers: {}, enabled: true,
+    };
+    state.mcpDraft = { editing: !!src, id: src ? src.id : '' };
+    const transport = d.transport || 'stdio';
+    const envText = Object.entries(d.env || {}).map(([k, v]) => k + '=' + v).join('\n');
+    const headerText = Object.entries(d.headers || {}).map(([k, v]) => k + ': ' + v).join('\n');
+
+    const body = '' +
+      '<div class="form-section">' +
+      '<div class="form-section-title">基础信息</div>' +
+      '<div class="grid-2">' +
+      '<div class="field"><label>服务名称 *</label><input class="input" id="mf-name" value="' + esc(d.name) + '" placeholder="例如：会员中心 MCP"></div>' +
+      '<div class="field"><label>服务 ID' + (src ? '（不可修改）' : '（可留空自动生成）') + '</label><input class="input mono" id="mf-id" value="' + esc(d.id) + '" placeholder="demo-crm" ' + (src ? 'disabled' : '') + '></div>' +
+      '</div>' +
+      '<div class="field"><label>描述</label><textarea class="input" id="mf-desc" rows="2" placeholder="说明这个 MCP 服务提供什么能力">' + esc(d.description || '') + '</textarea></div>' +
+      '<div class="field"><label>传输方式</label><div class="seg" id="mf-seg">' +
+      '<label><input type="radio" name="mf-transport" value="stdio" ' + (transport === 'stdio' ? 'checked' : '') + '>stdio（本地进程）</label>' +
+      '<label><input type="radio" name="mf-transport" value="streamable_http" ' + (transport === 'streamable_http' ? 'checked' : '') + '>Streamable HTTP</label>' +
+      '<label><input type="radio" name="mf-transport" value="sse" ' + (transport === 'sse' ? 'checked' : '') + '>SSE</label>' +
+      '</div></div>' +
+      '</div>' +
+
+      '<div class="form-section" id="mf-stdio-box">' +
+      '<div class="form-section-title">stdio 配置</div>' +
+      '<div class="field"><label>启动命令</label><input class="input mono" id="mf-command" value="' + esc(d.command || '') + '" placeholder="python（会自动替换为当前运行环境的解释器）"></div>' +
+      '<div class="field"><label>启动参数（每行一个）</label><textarea class="input mono" id="mf-args" rows="3" placeholder="-m&#10;tagent.demo_mcp_server">' + esc((d.args || []).join('\n')) + '</textarea></div>' +
+      '<div class="field"><label>环境变量（每行 KEY=VALUE，可空）</label><textarea class="input mono" id="mf-env" rows="2" placeholder="API_KEY=xxx">' + esc(envText) + '</textarea></div>' +
+      '</div>' +
+
+      '<div class="form-section" id="mf-remote-box">' +
+      '<div class="form-section-title">远程服务配置</div>' +
+      '<div class="field"><label>服务 URL</label><input class="input mono" id="mf-url" value="' + esc(d.url || '') + '" placeholder="http://127.0.0.1:9100/mcp"></div>' +
+      '<div class="field"><label>请求头（每行 Key: Value，可空）</label><textarea class="input mono" id="mf-headers" rows="2" placeholder="Authorization: Bearer xxx">' + esc(headerText) + '</textarea></div>' +
+      '</div>' +
+
+      '<div class="form-section">' +
+      '<div class="form-section-title">状态</div>' +
+      '<div class="field"><div style="display:flex;align-items:center;gap:8px"><label class="switch"><input type="checkbox" id="mf-enabled" ' + (d.enabled ? 'checked' : '') + '><span class="slider"></span></label><span style="font-size:12px;color:var(--muted)">启用该 MCP 服务</span></div></div>' +
+      '</div>';
+
+    const foot = '<button class="btn" type="button" id="mfCancel">取消</button><button class="btn primary" type="button" id="mfSave">保存</button>';
+
+    openDrawer({
+      title: src ? ('编辑 MCP 服务 · ' + src.name) : '添加 MCP 服务',
+      sub: src ? src.id : '支持 stdio 本地进程与 Streamable HTTP / SSE 远程服务',
+      body: body,
+      foot: foot,
+    });
+
+    const syncBoxes = () => {
+      const t = (document.querySelector('input[name="mf-transport"]:checked') || {}).value || 'stdio';
+      $('mf-stdio-box').style.display = t === 'stdio' ? '' : 'none';
+      $('mf-remote-box').style.display = t === 'stdio' ? 'none' : '';
+    };
+    syncBoxes();
+    document.querySelectorAll('input[name="mf-transport"]').forEach((r) => r.addEventListener('change', syncBoxes));
+    $('mfCancel').onclick = closeDrawer;
+    $('mfSave').onclick = saveMcpFromForm;
+  }
+
+  async function saveMcpFromForm() {
+    const draft = state.mcpDraft;
+    const name = $('mf-name').value.trim();
+    if (!name) { toast('请填写服务名称', true); $('mf-name').focus(); return; }
+    const transport = (document.querySelector('input[name="mf-transport"]:checked') || {}).value || 'stdio';
+    const payload = {
+      name: name,
+      description: $('mf-desc').value.trim(),
+      transport: transport,
+      command: transport === 'stdio' ? $('mf-command').value.trim() : '',
+      args: transport === 'stdio' ? lines($('mf-args').value) : [],
+      env: transport === 'stdio' ? parseKV($('mf-env').value, /^([^=]+)=(.*)$/) : {},
+      url: transport === 'stdio' ? '' : $('mf-url').value.trim(),
+      headers: transport === 'stdio' ? {} : parseKV($('mf-headers').value, /^([^:]+):(.*)$/),
+      enabled: $('mf-enabled').checked,
+    };
+    if (!draft.editing) {
+      const idVal = $('mf-id').value.trim();
+      if (idVal) payload.id = idVal;
+    }
+    try {
+      if (draft.editing) {
+        await api('/api/mcp/' + encodeURIComponent(draft.id), { method: 'PUT', body: JSON.stringify(payload) });
+        toast('MCP 服务已保存，建议重新测试连接');
+      } else {
+        await api('/api/mcp', { method: 'POST', body: JSON.stringify(payload) });
+        toast('已添加 MCP 服务，记得测试连接');
+      }
+      closeDrawer();
+      await loadMcpView();
+    } catch (e) { toast(e.message || '保存失败', true); }
+  }
+
+  // ---------------- tools ----------------
+  async function loadToolsView() {
+    viewRoot.innerHTML = loadingHtml();
+    try {
+      state.tools = await api('/api/tools');
+      renderTools();
+    } catch (e) { viewRoot.innerHTML = errorHtml(e.message); }
+  }
+
+  function toolCard(t, isMcp) {
+    const params = (t.params || []).map((p) =>
+      '<span class="param-chip"><code>' + esc(p.name) + '</code><span>' + esc(p.type || 'string') + '</span>' +
+      (p.required ? '<span class="req">必填</span>' : '<span class="opt">可选</span>') + '</span>').join('');
+    return '<div class="tool-card">' +
+      '<div class="tc-head"><span class="tc-name">' + esc(isMcp ? t.name : t.id) + '</span>' +
+      (isMcp ? '' : '<span class="tc-cn">' + esc(t.name) + '</span>') +
+      (t.write ? '<span class="badge warn">写操作</span>' : '') +
+      (isMcp ? '<span class="chip">' + esc(t.server_name || t.server_id) + '</span>' : '') +
+      (isMcp && t.enabled === false ? '<span class="badge muted">服务未启用</span>' : '') +
+      '</div>' +
+      '<div class="tc-desc">' + esc(t.description || '暂无描述') + '</div>' +
+      (params ? '<div class="tc-params">' + params + '</div>' : '<div class="tc-params"><span class="faint" style="font-size:11px">无参数</span></div>') +
+      '</div>';
+  }
+
+  function renderTools() {
+    const builtin = state.tools.builtin || [];
+    const mcp = state.tools.mcp || [];
+    let html = '<div class="view-inner">';
+    html += '<div class="section-title">内置工具 <span class="count">' + builtin.length + ' 个</span></div>';
+    html += '<div class="tool-grid">' + builtin.map((t) => toolCard(t, false)).join('') + '</div>';
+    html += '<div class="section-title">MCP 工具 <span class="count">' + mcp.length + ' 个</span></div>';
+    if (!mcp.length) {
+      html += '<div class="empty-card">还没有发现 MCP 工具。<br>到「MCP 服务」里点击「测试连接」，连接成功后这里会出现该服务提供的工具。</div>';
+    } else {
+      html += '<div class="tool-grid">' + mcp.map((t) => toolCard(t, true)).join('') + '</div>';
+    }
+    html += '</div>';
+    viewRoot.innerHTML = html;
+  }
+
+  // ---------------- traces ----------------
+  async function loadTracesView() {
+    viewRoot.innerHTML = loadingHtml();
+    try {
+      const data = await api('/api/traces?limit=200');
+      state.traces = data.items || [];
+      renderTracesView();
+    } catch (e) { viewRoot.innerHTML = errorHtml(e.message); }
+  }
+
+  function traceResultKey(t) {
+    if (t.pending_confirmation) return 'pending';
+    const p = t.checks && t.checks.passed;
+    if (p === true) return 'pass';
+    if (p === false) return 'fail';
+    return 'none';
+  }
+  function traceResultBadge(t) {
+    const key = traceResultKey(t);
+    if (key === 'pending') return '<span class="badge warn">待确认</span>';
+    if (key === 'pass') return '<span class="badge ok">通过</span>';
+    if (key === 'fail') return '<span class="badge bad">未通过</span>';
+    return '<span class="badge muted">未评测</span>';
+  }
+
+  function renderTracesView() {
+    const skillOptions = ['<option value="">全部技能</option>'];
+    const seen = {};
+    state.skills.forEach((s) => { if (!seen[s.id]) { seen[s.id] = true; skillOptions.push('<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'); } });
+    state.traces.forEach((t) => {
+      if (t.skill_id && !seen[t.skill_id]) { seen[t.skill_id] = true; skillOptions.push('<option value="' + esc(t.skill_id) + '">' + esc(t.skill_name || t.skill_id) + '</option>'); }
+    });
+    let html = '<div class="view-inner">';
+    html += '<div class="toolbar">' +
+      '<select class="input" id="filterSkill">' + skillOptions.join('') + '</select>' +
+      '<select class="input" id="filterResult">' +
+      '<option value="">全部结果</option><option value="pass">通过</option><option value="fail">未通过</option><option value="pending">待确认</option><option value="none">未评测</option>' +
+      '</select>' +
+      '<span class="toolbar-count" id="tracesCount"></span>' +
+      '</div>';
+    html += '<div class="card table-card"><table class="data-table"><thead><tr>' +
+      '<th>时间</th><th>用户消息</th><th>技能</th><th>工具调用</th><th>耗时</th><th>结果</th>' +
+      '</tr></thead><tbody id="tracesBody"></tbody></table></div>';
+    html += '</div>';
+    viewRoot.innerHTML = html;
+    $('filterSkill').value = state.filters.skill;
+    $('filterResult').value = state.filters.result;
+    $('filterSkill').addEventListener('change', (e) => { state.filters.skill = e.target.value; renderTracesTable(); });
+    $('filterResult').addEventListener('change', (e) => { state.filters.result = e.target.value; renderTracesTable(); });
+    renderTracesTable();
+  }
+
+  function renderTracesTable() {
+    const body = $('tracesBody');
+    if (!body) return;
+    const rows = state.traces.filter((t) => {
+      if (state.filters.skill && t.skill_id !== state.filters.skill) return false;
+      if (state.filters.result && traceResultKey(t) !== state.filters.result) return false;
+      return true;
+    });
+    $('tracesCount').textContent = '共 ' + rows.length + ' 条运行记录';
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:34px 0;cursor:default">暂无符合条件的运行记录</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map((t) => {
+      const tools = (t.tool_calls || []).map((c) => '<code>' + esc(c.name) + '</code>').join(' <span class="faint">→</span> ') || '<span class="faint">—</span>';
+      return '<tr data-trace-id="' + esc(t.id) + '">' +
+        '<td class="td-time">' + esc(fmtTime(t.created_at)) + '</td>' +
+        '<td class="td-msg" title="' + esc(t.user_message || '') + '">' + esc(t.user_message || '') + '</td>' +
+        '<td>' + (t.skill_name ? '<span class="chip">' + esc(t.skill_name) + '</span>' : '<span class="faint">—</span>') + '</td>' +
+        '<td class="td-tools">' + tools + '</td>' +
+        '<td class="td-num">' + esc((t.latency_ms || 0) + ' ms') + '</td>' +
+        '<td>' + traceResultBadge(t) + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  // ----- trace drawer -----
+  function eventSummary(ev) {
+    const d = ev.data || {};
+    const type = ev.type;
+    switch (type) {
+      case 'route': {
+        const actionText = { run: '路由', confirm: '确认上一轮操作', cancel: '取消上一轮操作', clarify: '未命中技能' }[d.action] || '路由';
+        return '<b>' + actionText + '</b>' + (d.skill_name ? ' → <code>' + esc(d.skill_name) + '</code>' : '') + (d.reason ? ' <span style="color:var(--muted)">· ' + esc(d.reason) + '</span>' : '');
+      }
+      case 'step_start': return '开始步骤：<b>' + esc(d.title || d.tool || '') + '</b>';
+      case 'step_skipped': return '跳过步骤：' + esc(d.title || '') + ' <span style="color:var(--muted)">· ' + esc(d.reason || '') + '</span>';
+      case 'tool_call': return '调用 <code>' + esc(d.name) + '</code><div class="ev-json">' + esc(JSON.stringify(d.args || {})) + '</div>';
+      case 'tool_result': return (d.ok === false ? '返回失败：' : '返回：') + esc(d.summary || '') + '<div class="ev-json">' + esc(JSON.stringify(d.result || {}).slice(0, 160)) + '</div>';
+      case 'confirm': return '写操作确认：<b>' + esc(d.title || d.action || '') + '</b>';
+      case 'llm': return 'LLM 第 ' + (d.round || 1) + ' 轮' + ((d.tool_calls || []).length ? ' · 请求工具 ' + esc(d.tool_calls.join('、')) : '') + (d.content_preview ? ' <span style="color:var(--muted)">· ' + esc(d.content_preview.slice(0, 80)) + '</span>' : '');
+      case 'answer': return (d.pending ? '等待确认：' : '生成回复：') + '<span style="color:var(--muted)">' + esc((d.content || '').slice(0, 80).replace(/\n/g, ' ')) + '…</span>';
+      case 'error': return '<span style="color:#b42318">' + esc(d.message || '错误') + '</span>';
+      default: return esc(type);
+    }
+  }
+
+  function renderTraceDetail(trace) {
+    const checks = trace.checks || {};
+    const checkList = checks.checks || [];
+    const toolCalls = trace.tool_calls || [];
+    const metrics = [
+      ['总耗时', (trace.latency_ms != null ? trace.latency_ms + ' ms' : '—')],
+      ['首字 / TTFT', (trace.ttft_ms != null ? trace.ttft_ms + ' ms' : '—')],
+      ['LLM 轮次', (trace.llm_rounds != null ? trace.llm_rounds : 0)],
+      ['Token', ((trace.tokens && trace.tokens.total) || 0)],
+      ['工具调用', toolCalls.length + ' 次'],
+      ['模式', trace.mode === 'llm' ? '在线 LLM' : 'SOP 规则'],
+    ];
+    let html = '<div class="trace-metrics">' + metrics.map((m) =>
+      '<div class="tm-card"><div class="tm-label">' + esc(m[0]) + '</div><div class="tm-value">' + esc(m[1]) + '</div></div>').join('') + '</div>';
+
+    html += '<div class="detail-section"><h3>路由</h3><div style="font-size:13px;line-height:1.7">' +
+      (trace.skill_name ? '<span class="chip">' + esc(trace.skill_name) + '</span> <span class="faint mono" style="font-size:11px">' + esc(trace.skill_id || '') + '</span>' : '<span class="badge muted">未命中技能</span>') +
+      '<div class="muted" style="margin-top:4px">' + esc(trace.route_reason || '') + '</div></div></div>';
+
+    html += '<div class="detail-section"><h3>评测检查</h3>';
+    if (trace.pending_confirmation) {
+      html += '<div class="verdict warn">⏳ 等待用户确认写操作，本轮暂不评测</div>';
+    } else if (checks.passed === true) {
+      html += '<div class="verdict ok">✓ 评测通过 · 得分 ' + Math.round((checks.score || 0) * 100) + '%</div>';
+    } else if (checks.passed === false) {
+      html += '<div class="verdict bad">✗ 评测未通过 · 得分 ' + Math.round((checks.score || 0) * 100) + '%</div>';
+    } else {
+      html += '<div class="verdict warn">— 未命中技能，未做任务评测</div>';
+    }
+    checkList.forEach((c) => {
+      const icon = c.status === 'pass' ? '✓' : (c.status === 'fail' ? '✗' : '–');
+      html += '<div class="check-item"><span class="ci-icon ' + esc(c.status) + '">' + icon + '</span>' +
+        '<div><div><span class="ci-label">' + esc(c.label) + '</span><span class="ci-dim">' + esc(c.dimension || '') + '</span></div>' +
+        '<div class="ci-detail">' + esc(c.detail || '') + '</div></div></div>';
+    });
+    html += '</div>';
+
+    if (toolCalls.length) {
+      html += '<div class="detail-section"><h3>工具调用</h3>';
+      toolCalls.forEach((c, i) => {
+        html += '<div class="check-item"><span class="ci-icon ' + (c.ok === false ? 'fail' : 'pass') + '">' + (i + 1) + '</span>' +
+          '<div style="min-width:0;flex:1"><div><code class="tool-code">' + esc(c.name) + '</code>' +
+          '<span class="faint mono" style="font-size:11px;margin-left:6px">' + esc(JSON.stringify(c.args || {})) + '</span>' +
+          '<span class="faint" style="font-size:11px;margin-left:6px">' + esc((c.duration_ms || 0) + ' ms') + '</span></div>' +
+          '<div class="ci-detail">' + esc(c.summary || '') + '</div></div></div>';
+      });
+      html += '</div>';
+    }
+
+    html += '<div class="detail-section"><h3>执行时间线</h3>';
+    (trace.events || []).forEach((ev) => {
+      html += '<div class="ev-row"><div class="ev-ms">+' + (ev.elapsed_ms || 0) + 'ms</div>' +
+        '<div class="ev-ico">' + ({ route: '→', tool_call: '⚙', tool_result: '✓', confirm: '?', answer: '💬', error: '!', llm: 'AI', step_start: '▸', step_skipped: '–' }[ev.type] || '·') + '</div>' +
+        '<div class="ev-body">' + eventSummary(ev) + '</div></div>';
+    });
+    if (!(trace.events || []).length) html += '<div class="faint" style="font-size:12px">暂无事件</div>';
+    html += '</div>';
+
+    html += '<div class="detail-section"><details class="raw-details"><summary>查看原始 JSON</summary><pre class="raw">' + esc(JSON.stringify(trace, null, 2)) + '</pre></details></div>';
+    return html;
+  }
+
+  async function openTraceDrawer(traceId) {
+    openDrawer({ title: '运行 Trace', sub: traceId, body: '<div class="loading"><span class="spinner"></span>加载中…</div>' });
+    try {
+      const trace = await api('/api/traces/' + encodeURIComponent(traceId));
+      $('drawerSub').textContent = trace.id + ' · ' + fmtFullTime(trace.created_at);
+      $('drawerBody').innerHTML = renderTraceDetail(trace);
+    } catch (e) {
+      $('drawerBody').innerHTML = '<div class="empty-card">加载失败：' + esc(e.message) + '</div>';
+    }
+  }
+
+  // ---------------- global events ----------------
+  function bindGlobalEvents() {
+    window.addEventListener('hashchange', applyRoute);
+    $('drawerClose').addEventListener('click', closeDrawer);
+    $('backdrop').addEventListener('click', closeDrawer);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+
+    document.addEventListener('click', (e) => {
+      const testBtn = e.target.closest('[data-test-mcp]');
+      if (testBtn) { e.stopPropagation(); testMcp(testBtn.dataset.testMcp); return; }
+      const editMcp = e.target.closest('[data-edit-mcp]');
+      if (editMcp) { e.stopPropagation(); openMcpEditor(editMcp.dataset.editMcp); return; }
+      const delMcp = e.target.closest('[data-del-mcp]');
+      if (delMcp) { e.stopPropagation(); deleteMcp(delMcp.dataset.delMcp); return; }
+
+      const delSkill = e.target.closest('[data-del-skill]');
+      if (delSkill) { e.stopPropagation(); deleteSkill(delSkill.dataset.delSkill); return; }
+      const editSkillBtn = e.target.closest('[data-edit-skill-btn]');
+      if (editSkillBtn) { e.stopPropagation(); openSkillEditor(editSkillBtn.dataset.editSkillBtn); return; }
+      const editSkillCard = e.target.closest('.skill-card[data-edit-skill]');
+      if (editSkillCard && !e.target.closest('button, label, input')) { openSkillEditor(editSkillCard.dataset.editSkill); return; }
+
+      const traceRow = e.target.closest('[data-trace-id]');
+      if (traceRow) { openTraceDrawer(traceRow.dataset.traceId); return; }
+    });
+
+    document.addEventListener('change', (e) => {
+      const toggle = e.target.closest('[data-toggle-skill]');
+      if (toggle) { toggleSkill(toggle.dataset.toggleSkill, toggle.checked); }
+    });
+  }
+
+  async function bootstrap() {
+    bindGlobalEvents();
+    try {
+      const o = await api('/api/overview');
+      updateNavCounts(o);
+      applyModeUI(o.mode);
+    } catch (e) { /* ignore */ }
+    applyRoute();
+  }
+
+  bootstrap();
+})();
+</script>
+</body>
+</html>

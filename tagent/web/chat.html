@@ -1,0 +1,1134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAgent · 客服对话</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233056d3'/%3E%3Cpath d='M5.5 8.2A2.2 2.2 0 0 1 7.7 6h8.6a2.2 2.2 0 0 1 2.2 2.2v5a2.2 2.2 0 0 1-2.2 2.2h-5.6l-3.6 2.6c-.6.4-1.6.1-1.6-.7V8.2Z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f4f6fb;
+  --panel: #ffffff;
+  --ink: #111827;
+  --ink-2: #344054;
+  --muted: #667085;
+  --faint: #98a2b3;
+  --line: #e6e9f0;
+  --primary: #3056d3;
+  --primary-2: #4b6bfb;
+  --primary-soft: #eef2ff;
+  --green: #12b76a;
+  --amber: #f79009;
+  --red: #f04438;
+  --shadow: 0 10px 30px rgba(16, 24, 40, .06);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+button { font-family: inherit; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #d9deea; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+.app { display: flex; height: 100vh; overflow: hidden; }
+
+/* ===== Sidebar ===== */
+.sidebar {
+  width: 296px; flex-shrink: 0; display: flex; flex-direction: column;
+  padding: 18px 14px 14px; background: #fbfcff; border-right: 1px solid var(--line);
+  z-index: 70;
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px; }
+.logo-mark {
+  width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
+  background: linear-gradient(135deg, #3056d3, #5b7cfa);
+  display: grid; place-items: center;
+  box-shadow: 0 6px 14px rgba(48, 86, 211, .28);
+}
+.logo-mark svg { width: 22px; height: 22px; }
+.brand-name { font-size: 16px; font-weight: 750; letter-spacing: .2px; }
+.brand-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+.new-chat {
+  margin-top: 16px; height: 40px; border: none; border-radius: 12px; cursor: pointer;
+  background: linear-gradient(180deg, #3a5fe5, #2f54d0); color: #fff; font-weight: 600; font-size: 13.5px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  box-shadow: 0 6px 14px rgba(48, 86, 211, .25); transition: transform .15s, box-shadow .15s;
+}
+.new-chat:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(48, 86, 211, .32); }
+.new-chat svg { width: 15px; height: 15px; }
+
+.side-label {
+  margin: 20px 8px 8px; display: flex; justify-content: space-between; align-items: center;
+  font-size: 11.5px; color: var(--faint); font-weight: 600; letter-spacing: .4px;
+}
+.session-list { flex: 1; overflow-y: auto; padding-right: 2px; min-height: 60px; }
+.session-item {
+  display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 11px;
+  cursor: pointer; color: var(--ink-2); border: 1px solid transparent; margin-bottom: 2px;
+  transition: background .12s, border-color .12s;
+}
+.session-item:hover { background: #eef1f8; }
+.session-item.active { background: #fff; border-color: #dbe2f5; box-shadow: 0 2px 8px rgba(16, 24, 40, .05); color: var(--ink); font-weight: 600; }
+.session-item .si-icon { width: 16px; height: 16px; color: #98a2b3; flex-shrink: 0; }
+.session-item.active .si-icon { color: var(--primary); }
+.session-item .si-title { flex: 1; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session-item .si-time { font-size: 10.5px; color: var(--faint); flex-shrink: 0; }
+.session-item .si-del {
+  width: 22px; height: 22px; border-radius: 6px; border: none; background: transparent; color: var(--faint);
+  display: none; place-items: center; cursor: pointer; flex-shrink: 0;
+}
+.session-item:hover .si-del { display: grid; }
+.session-item:hover .si-time { display: none; }
+.session-item .si-del:hover { background: #fee4e2; color: var(--red); }
+.session-empty { margin: 8px 4px; padding: 18px 10px; border: 1px dashed #d9deea; border-radius: 12px; text-align: center; color: var(--faint); font-size: 12px; line-height: 1.7; }
+
+.side-foot { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.mode-card {
+  display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line);
+  border-radius: 12px; padding: 9px 12px; font-size: 12px; color: var(--ink-2);
+}
+.mode-dot { width: 8px; height: 8px; border-radius: 50%; background: #12b76a; box-shadow: 0 0 0 3px #d1fadf; flex-shrink: 0; }
+.mode-dot.llm { background: #7a5af8; box-shadow: 0 0 0 3px #ebe9fe; }
+.mode-card .mode-text { flex: 1; font-weight: 550; }
+.mode-card .mode-sub { font-size: 10.5px; color: var(--faint); }
+.admin-link {
+  display: flex; align-items: center; gap: 6px; color: var(--ink-2); text-decoration: none;
+  font-size: 12.5px; padding: 7px 6px; border-radius: 8px;
+}
+.admin-link:hover { color: var(--primary); background: #eef2ff; }
+.admin-link svg { width: 14px; height: 14px; }
+.admin-link .arr { margin-left: auto; }
+
+/* ===== Main ===== */
+.main {
+  flex: 1; min-width: 0; display: flex; flex-direction: column;
+  background: radial-gradient(1100px 480px at 50% -10%, #e9eeff 0%, rgba(244, 246, 251, 0) 62%), var(--bg);
+}
+.topbar {
+  height: 60px; flex-shrink: 0; padding: 0 24px; display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid rgba(230, 233, 240, .75); background: rgba(255, 255, 255, .55); backdrop-filter: blur(8px);
+}
+.top-left { display: flex; align-items: center; gap: 10px; }
+.top-title { font-size: 15px; font-weight: 650; margin: 0; }
+.top-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+.top-right { display: flex; align-items: center; gap: 10px; }
+.status-pill {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #067647;
+  background: #ecfdf3; border: 1px solid #abefc6; padding: 4px 10px; border-radius: 999px;
+}
+.status-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: #12b76a; }
+.btn-ghost {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink-2); text-decoration: none;
+  border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 6px 11px;
+}
+.btn-ghost:hover { border-color: #c7d2fe; color: var(--primary); }
+.btn-ghost svg { width: 13px; height: 13px; }
+.menu-btn { display: none; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: #fff; place-items: center; cursor: pointer; }
+.menu-btn svg { width: 16px; height: 16px; }
+
+.chat-scroll { flex: 1; overflow-y: auto; padding: 24px 24px 8px; }
+.chat-inner { max-width: 860px; margin: 0 auto; width: 100%; }
+
+/* ===== Welcome ===== */
+.welcome { text-align: center; padding: 44px 0 16px; }
+.welcome .logo-mark { width: 56px; height: 56px; border-radius: 17px; margin: 0 auto; }
+.welcome .logo-mark svg { width: 32px; height: 32px; }
+.welcome h1 { font-size: 25px; font-weight: 750; margin: 18px 0 8px; letter-spacing: .2px; }
+.welcome p { font-size: 14px; color: var(--muted); line-height: 1.75; max-width: 540px; margin: 0 auto; }
+.suggestions { margin-top: 28px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; text-align: left; }
+.suggestion {
+  background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; cursor: pointer;
+  display: flex; gap: 12px; align-items: flex-start; transition: all .15s; box-shadow: 0 2px 6px rgba(16, 24, 40, .03);
+}
+.suggestion:hover { border-color: #c7d2fe; box-shadow: 0 8px 20px rgba(48, 86, 211, .1); transform: translateY(-1px); }
+.suggestion .s-icon { width: 34px; height: 34px; border-radius: 10px; background: var(--primary-soft); display: grid; place-items: center; font-size: 16px; flex-shrink: 0; }
+.suggestion .s-title { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.suggestion .s-snippet { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.55; }
+
+/* ===== Messages ===== */
+.messages { display: flex; flex-direction: column; gap: 22px; padding-bottom: 14px; }
+.msg { display: flex; gap: 12px; animation: msgIn .22s ease; }
+@keyframes msgIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.msg.user { justify-content: flex-end; align-items: flex-end; }
+.user-bubble {
+  max-width: 72%; background: linear-gradient(135deg, #3a5fe5, #2f54d0); color: #fff;
+  padding: 11px 16px; border-radius: 18px 18px 4px 18px; line-height: 1.65; white-space: pre-wrap;
+  word-break: break-word; box-shadow: 0 6px 16px rgba(48, 86, 211, .22);
+}
+.msg.user .msg-time { font-size: 11px; color: var(--faint); margin: 0 2px 3px 0; white-space: nowrap; }
+.msg.assistant { align-items: flex-start; }
+.avatar {
+  width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; margin-top: 2px;
+  background: linear-gradient(135deg, #3056d3, #5b7cfa); display: grid; place-items: center;
+  box-shadow: 0 4px 10px rgba(48, 86, 211, .22);
+}
+.avatar svg { width: 19px; height: 19px; }
+.msg-body { max-width: 80%; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.assistant-bubble {
+  background: #fff; border: 1px solid var(--line); border-radius: 4px 18px 18px 18px; padding: 13px 17px;
+  line-height: 1.75; box-shadow: 0 4px 14px rgba(16, 24, 40, .04); word-break: break-word; max-width: 100%;
+}
+.md p { margin: 0 0 8px; }
+.md p:last-child { margin-bottom: 0; }
+.md strong { font-weight: 650; color: #0f172a; }
+.md ul, .md ol { margin: 4px 0 8px; padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md code { background: #f2f4f9; border-radius: 5px; padding: 1px 5px; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.md h4 { margin: 6px 0; font-size: 14px; }
+
+.msg-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 0 2px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--primary-soft); color: #364fc7; font-weight: 550; }
+.trace-toggle {
+  border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 11.5px;
+  color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+}
+.trace-toggle:hover { border-color: #c7d2fe; color: var(--primary); }
+.trace-toggle svg { width: 12px; height: 12px; }
+.trace-toggle .chev { transition: transform .15s; }
+.trace-toggle.open .chev { transform: rotate(180deg); }
+.badge { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; font-weight: 600; }
+.badge.ok { background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
+.badge.bad { background: #fef3f2; color: #b42318; border: 1px solid #fecdca; }
+.badge.warn { background: #fffaeb; color: #b54708; border: 1px solid #fedf89; }
+.badge.muted { background: #f2f4f7; color: #667085; border: 1px solid #e4e7ec; }
+.meta-latency { font-size: 11px; color: var(--faint); }
+.msg-time { font-size: 11px; color: var(--faint); }
+
+.trace-inline {
+  width: 100%; background: #fbfcff; border: 1px solid var(--line); border-radius: 14px;
+  padding: 13px 15px; display: flex; flex-direction: column; gap: 10px; font-size: 12.5px;
+}
+.trace-inline[hidden] { display: none; }
+.tl-row { display: flex; gap: 10px; align-items: flex-start; }
+.tl-dot { width: 8px; height: 8px; border-radius: 50%; background: #7f8ff4; margin-top: 6px; box-shadow: 0 0 0 3px #e0e7ff; flex-shrink: 0; }
+.tl-num { width: 20px; height: 20px; border-radius: 50%; background: var(--primary-soft); color: #364fc7; font-size: 11px; font-weight: 600; display: grid; place-items: center; flex-shrink: 0; margin-top: 1px; }
+.tl-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tool-name { background: var(--primary-soft); color: #2f45b5; padding: 1px 6px; border-radius: 5px; font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.tl-args { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; }
+.tl-state { color: var(--green); font-weight: 700; margin-left: auto; }
+.tl-row.fail .tl-state { color: var(--red); }
+.tl-summary { color: var(--ink-2); margin-top: 2px; line-height: 1.6; }
+.tl-checks { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 9px; border-top: 1px dashed #e4e7ec; }
+.check-pill { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: #f2f4f7; color: #475467; cursor: default; }
+.check-pill.pass { background: #ecfdf3; color: #067647; }
+.check-pill.fail { background: #fef3f2; color: #b42318; }
+.check-pill.skip { color: #98a2b3; }
+.link-btn { align-self: flex-start; background: none; border: none; color: var(--primary); font-size: 12.5px; cursor: pointer; padding: 0; font-weight: 500; }
+.link-btn:hover { text-decoration: underline; }
+
+/* streaming */
+.stream-status {
+  display: flex; align-items: center; gap: 9px; background: #fff; border: 1px solid var(--line);
+  border-radius: 4px 18px 18px 18px; padding: 12px 16px; font-size: 13px; color: var(--ink-2);
+  box-shadow: 0 4px 14px rgba(16, 24, 40, .04);
+}
+.spinner { width: 14px; height: 14px; border: 2px solid #dbe2f5; border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; flex-shrink: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.live-steps { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.live-step {
+  display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: #475467;
+  background: #f8faff; border: 1px solid #edf0f7; border-radius: 10px; padding: 7px 10px; animation: msgIn .2s ease;
+}
+.live-step .li { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--primary-soft); color: #364fc7; font-size: 10px; flex-shrink: 0; }
+.live-step.ok .li { background: #ecfdf3; color: #067647; }
+.live-step.warn .li { background: #fffaeb; color: #b54708; }
+.live-step .lname { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; background: var(--primary-soft); padding: 0 5px; border-radius: 4px; color: #2f45b5; flex-shrink: 0; }
+.live-step .lsum { color: #344054; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-step .largs { color: var(--faint); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; margin-left: auto; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
+
+/* ===== Composer ===== */
+.composer-area { flex-shrink: 0; padding: 10px 24px 16px; background: linear-gradient(180deg, rgba(244, 246, 251, 0), var(--bg) 32%); }
+.composer {
+  max-width: 860px; margin: 0 auto; background: #fff; border: 1px solid #dfe4ef; border-radius: 18px;
+  padding: 10px 10px 10px 18px; display: flex; align-items: flex-end; gap: 10px;
+  box-shadow: 0 10px 30px rgba(16, 24, 40, .08); transition: border-color .15s, box-shadow .15s;
+}
+.composer:focus-within { border-color: #a5b4fc; box-shadow: 0 10px 30px rgba(48, 86, 211, .14); }
+.composer textarea {
+  flex: 1; border: none; outline: none; resize: none; font-size: 14px; line-height: 1.6; max-height: 160px;
+  padding: 6px 0; font-family: inherit; color: var(--ink); background: transparent;
+}
+.composer textarea::placeholder { color: var(--faint); }
+.send-btn {
+  width: 40px; height: 40px; border-radius: 12px; border: none; color: #fff; cursor: pointer; flex-shrink: 0;
+  background: linear-gradient(135deg, #3a5fe5, #2f54d0); display: grid; place-items: center;
+  transition: all .15s; box-shadow: 0 4px 12px rgba(48, 86, 211, .3);
+}
+.send-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.send-btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.send-btn svg { width: 18px; height: 18px; }
+.composer-hint { max-width: 860px; margin: 8px auto 0; text-align: center; font-size: 11.5px; color: var(--faint); }
+
+/* ===== Drawer / backdrop / toast ===== */
+.backdrop {
+  position: fixed; inset: 0; background: rgba(15, 23, 42, .35); z-index: 50; opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+.backdrop.show { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(500px, 95vw); background: #fff; z-index: 60;
+  transform: translateX(105%); transition: transform .25s ease; display: flex; flex-direction: column;
+  box-shadow: -20px 0 60px rgba(16, 24, 40, .18);
+}
+.drawer.open { transform: none; }
+.drawer-head { padding: 18px 20px 14px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.drawer-title { font-size: 15px; font-weight: 650; margin: 0; }
+.drawer-sub { font-size: 11.5px; color: var(--faint); margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+.icon-btn { width: 30px; height: 30px; border-radius: 9px; border: none; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
+.icon-btn:hover { background: #f2f4f7; color: var(--ink); }
+.icon-btn svg { width: 16px; height: 16px; }
+.drawer-body { padding: 16px 20px 30px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 16px; }
+.trace-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tm-card { background: #f8faff; border: 1px solid #eef1f8; border-radius: 12px; padding: 9px 10px; }
+.tm-label { font-size: 11px; color: var(--muted); }
+.tm-value { font-size: 15px; font-weight: 650; margin-top: 2px; }
+.detail-section h3 { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .3px; }
+.check-item { display: flex; gap: 10px; padding: 9px 10px; border-radius: 10px; background: #fafbfe; border: 1px solid #eef1f7; margin-bottom: 6px; align-items: flex-start; }
+.ci-icon { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex-shrink: 0; margin-top: 1px; }
+.ci-icon.pass { background: #d1fadf; color: #067647; }
+.ci-icon.fail { background: #fee4e2; color: #b42318; }
+.ci-icon.skip { background: #f2f4f7; color: #667085; }
+.ci-label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.ci-dim { font-size: 10.5px; color: var(--muted); background: #f2f4f7; border-radius: 5px; padding: 1px 6px; margin-left: 6px; font-weight: 500; }
+.ci-detail { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.55; }
+.verdict { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+.verdict.ok { background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
+.verdict.bad { background: #fef3f2; color: #b42318; border: 1px solid #fecdca; }
+.verdict.warn { background: #fffaeb; color: #b54708; border: 1px solid #fedf89; }
+.ev-row { display: grid; grid-template-columns: 54px 20px 1fr; gap: 8px; font-size: 12.5px; padding: 6px 0; border-bottom: 1px dashed #eef1f7; align-items: flex-start; }
+.ev-ms { color: var(--faint); font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding-top: 1px; }
+.ev-ico { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; background: var(--primary-soft); color: #364fc7; }
+.ev-body { color: var(--ink-2); line-height: 1.55; word-break: break-word; }
+.ev-body code { background: #f2f4f9; border-radius: 4px; padding: 0 4px; font-size: 11.5px; }
+.ev-json { color: var(--faint); font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-top: 2px; word-break: break-all; }
+pre.raw { background: #0f172a; color: #dbe3f5; padding: 13px; border-radius: 12px; font-size: 11.5px; overflow: auto; max-height: 280px; line-height: 1.5; }
+details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+
+.toast {
+  position: fixed; top: 20px; left: 50%; transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
+  background: #111827; color: #fff; padding: 9px 16px; border-radius: 10px; font-size: 13px; z-index: 100;
+  transition: all .22s; box-shadow: 0 10px 30px rgba(0, 0, 0, .2);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.error { background: #b42318; }
+
+.modal-mask { position: fixed; inset: 0; z-index: 90; background: rgba(15, 23, 42, .4); display: none; place-items: center; padding: 20px; }
+.modal-mask.show { display: grid; }
+.modal { background: #fff; border-radius: 16px; padding: 20px; width: min(360px, 100%); box-shadow: 0 24px 60px rgba(16, 24, 40, .25); }
+.modal-title { font-size: 15px; font-weight: 650; margin: 0 0 6px; }
+.modal-text { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 0 0 16px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.btn { height: 34px; padding: 0 14px; border-radius: 9px; font-size: 13px; font-weight: 550; cursor: pointer; border: 1px solid var(--line); background: #fff; color: var(--ink-2); }
+.btn:hover { border-color: #cbd5e1; }
+.btn.danger { background: #d92d20; border-color: #d92d20; color: #fff; }
+.btn.danger:hover { background: #b42318; }
+
+@media (max-width: 880px) {
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; transform: translateX(-105%); transition: transform .25s ease; box-shadow: 12px 0 40px rgba(16, 24, 40, .15); }
+  .sidebar.open { transform: none; }
+  .menu-btn { display: grid; }
+  .suggestions { grid-template-columns: 1fr; }
+  .msg-body { max-width: 88%; }
+  .user-bubble { max-width: 86%; }
+  .chat-scroll { padding: 18px 14px 6px; }
+  .composer-area { padding: 8px 14px 12px; }
+  .topbar { padding: 0 14px; }
+  .trace-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10.6l-4.2 3.1c-.66.49-1.6.02-1.6-.81V6.5Z" fill="#fff"/><path d="M8.5 9h7M8.5 11.8h4.2" stroke="#3056d3" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">TAgent</div>
+        <div class="brand-sub">智能客服 · 对话工作台</div>
+      </div>
+    </div>
+    <button class="new-chat" id="newChatBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      新建对话
+    </button>
+    <div class="side-label"><span>会话记录</span><span id="sessionCount"></span></div>
+    <div class="session-list" id="sessionList"></div>
+    <div class="side-foot">
+      <div class="mode-card">
+        <span class="mode-dot" id="modeDot"></span>
+        <div style="flex:1">
+          <div class="mode-text" id="modeText">演示模式</div>
+          <div class="mode-sub" id="modeSub">SOP 规则引擎</div>
+        </div>
+      </div>
+      <a class="admin-link" href="/admin">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.09a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.09a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z"/></svg>
+        管理后台
+        <svg class="arr" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+      </a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="top-left">
+        <button class="menu-btn" id="menuBtn" type="button" aria-label="打开侧边栏">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div>
+          <h1 class="top-title">客服对话</h1>
+          <div class="top-sub">TAgent · 查订单、问政策、办退款，一个对话搞定</div>
+        </div>
+      </div>
+      <div class="top-right">
+        <span class="status-pill"><span class="dot"></span>服务运行中</span>
+        <a class="btn-ghost" href="/admin">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 20V9"/></svg>
+          管理后台
+        </a>
+      </div>
+    </header>
+
+    <div class="chat-scroll" id="chatScroll">
+      <div class="chat-inner">
+        <section class="welcome" id="welcome">
+          <div class="logo-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10.6l-4.2 3.1c-.66.49-1.6.02-1.6-.81V6.5Z" fill="#fff"/><path d="M8.5 9h7M8.5 11.8h4.2" stroke="#3056d3" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>
+          </div>
+          <h1>你好，我是 TAgent 客服助手 👋</h1>
+          <p>可以帮你查询订单物流、解答退换货政策、办理退款申请，也可以随时转接人工客服。每次回复都会附上可追溯的执行过程。</p>
+          <div class="suggestions" id="suggestions">
+            <div class="suggestion" data-prompt="查一下我的订单 DD20261201001 到哪了">
+              <div class="s-icon">📦</div>
+              <div><div class="s-title">查订单物流</div><div class="s-snippet">「查一下我的订单 DD20261201001 到哪了」</div></div>
+            </div>
+            <div class="suggestion" data-prompt="退款政策是什么？运费谁承担？">
+              <div class="s-icon">📋</div>
+              <div><div class="s-title">问售后政策</div><div class="s-snippet">「退款政策是什么？运费谁承担？」</div></div>
+            </div>
+            <div class="suggestion" data-prompt="订单 DD20261201003 我想申请退款">
+              <div class="s-icon">💰</div>
+              <div><div class="s-title">办理退款申请</div><div class="s-snippet">「订单 DD20261201003 我想申请退款」</div></div>
+            </div>
+            <div class="suggestion" data-prompt="转人工客服">
+              <div class="s-icon">🧑‍💼</div>
+              <div><div class="s-title">转接人工客服</div><div class="s-snippet">「转人工客服」</div></div>
+            </div>
+          </div>
+        </section>
+        <div class="messages" id="messages"></div>
+      </div>
+    </div>
+
+    <footer class="composer-area">
+      <div class="composer">
+        <textarea id="input" rows="1" placeholder="请输入您的问题，例如：查一下订单 DD20261201001 到哪了" autocomplete="off"></textarea>
+        <button class="send-btn" id="sendBtn" type="button" aria-label="发送">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
+        </button>
+      </div>
+      <div class="composer-hint">Enter 发送 · Shift + Enter 换行 · 退款等写操作会先向您确认，不会直接提交</div>
+    </footer>
+  </main>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <h2 class="drawer-title" id="drawerTitle">运行 Trace</h2>
+      <div class="drawer-sub" id="drawerSub"></div>
+    </div>
+    <button class="icon-btn" id="drawerClose" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<div class="toast" id="toast"></div>
+<div class="modal-mask" id="confirmModal">
+  <div class="modal">
+    <h3 class="modal-title" id="confirmTitle">删除会话</h3>
+    <p class="modal-text" id="confirmText">删除后不可恢复，确定要删除吗？</p>
+    <div class="modal-actions">
+      <button class="btn" id="confirmCancel" type="button">取消</button>
+      <button class="btn danger" id="confirmOk" type="button">删除</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const LOGO_SVG = '<svg viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10.6l-4.2 3.1c-.66.49-1.6.02-1.6-.81V6.5Z" fill="#fff"/><path d="M8.5 9h7M8.5 11.8h4.2" stroke="#3056d3" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>';
+
+  const state = {
+    sessions: [],
+    currentSessionId: null,
+    messages: [],
+    running: false,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    sidebar: $('sidebar'), menuBtn: $('menuBtn'), newChatBtn: $('newChatBtn'),
+    sessionList: $('sessionList'), sessionCount: $('sessionCount'),
+    modeDot: $('modeDot'), modeText: $('modeText'), modeSub: $('modeSub'),
+    chatScroll: $('chatScroll'), welcome: $('welcome'), messages: $('messages'), suggestions: $('suggestions'),
+    input: $('input'), sendBtn: $('sendBtn'),
+    backdrop: $('backdrop'), drawer: $('drawer'), drawerTitle: $('drawerTitle'), drawerSub: $('drawerSub'), drawerBody: $('drawerBody'), drawerClose: $('drawerClose'),
+    toast: $('toast'), confirmModal: $('confirmModal'), confirmTitle: $('confirmTitle'), confirmText: $('confirmText'), confirmOk: $('confirmOk'), confirmCancel: $('confirmCancel'),
+  };
+
+  // ---------------- utils ----------------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function toast(msg, isError) {
+    els.toast.textContent = msg;
+    els.toast.classList.toggle('error', !!isError);
+    els.toast.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => els.toast.classList.remove('show'), 2600);
+  }
+
+  async function api(path, opts) {
+    const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {}));
+    if (!res.ok) {
+      let detail = '';
+      try { detail = (await res.json()).detail || ''; } catch (e) { /* ignore */ }
+      throw new Error(detail || ('请求失败 ' + res.status));
+    }
+    return res.json();
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    const now = new Date();
+    const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    if (d.toDateString() === now.toDateString()) return hm;
+    return (d.getMonth() + 1) + '/' + d.getDate();
+  }
+
+  function fmtFullTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    const p = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+
+  // ---------------- markdown ----------------
+  function inlineMd(s) {
+    return esc(s)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  }
+
+  function renderMarkdown(text) {
+    const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+    let html = '';
+    let listType = null;
+    const closeList = () => { if (listType) { html += '</' + listType + '>'; listType = null; } };
+    for (const raw of lines) {
+      const line = raw.replace(/\s+$/, '');
+      if (!line.trim()) { closeList(); continue; }
+      const h = line.match(/^#{1,6}\s+(.*)$/);
+      if (h) { closeList(); html += '<h4>' + inlineMd(h[1]) + '</h4>'; continue; }
+      const ul = line.match(/^\s*[-•]\s+(.*)$/);
+      if (ul) {
+        if (listType !== 'ul') { closeList(); html += '<ul>'; listType = 'ul'; }
+        html += '<li>' + inlineMd(ul[1]) + '</li>';
+        continue;
+      }
+      const ol = line.match(/^\s*\d+[.、)]\s+(.*)$/);
+      if (ol) {
+        if (listType !== 'ol') { closeList(); html += '<ol>'; listType = 'ol'; }
+        html += '<li>' + inlineMd(ol[1]) + '</li>';
+        continue;
+      }
+      closeList();
+      html += '<p>' + inlineMd(line) + '</p>';
+    }
+    closeList();
+    return html;
+  }
+
+  // ---------------- session list ----------------
+  function renderSessions() {
+    els.sessionCount.textContent = state.sessions.length ? String(state.sessions.length) : '';
+    if (!state.sessions.length) {
+      els.sessionList.innerHTML = '<div class="session-empty">还没有会话<br>发一条消息开始吧</div>';
+      return;
+    }
+    els.sessionList.innerHTML = state.sessions.map((s) => {
+      const active = s.id === state.currentSessionId ? ' active' : '';
+      return '<div class="session-item' + active + '" data-sid="' + esc(s.id) + '">' +
+        '<svg class="si-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/></svg>' +
+        '<span class="si-title">' + esc(s.title || '新对话') + '</span>' +
+        '<span class="si-time">' + esc(fmtTime(s.updated_at)) + '</span>' +
+        '<button class="si-del" type="button" data-del="' + esc(s.id) + '" title="删除会话">' +
+        '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 12h10l1-12"/></svg>' +
+        '</button></div>';
+    }).join('');
+  }
+
+  function confirmDialog(title, text, okLabel) {
+    return new Promise((resolve) => {
+      els.confirmTitle.textContent = title;
+      els.confirmText.textContent = text;
+      els.confirmOk.textContent = okLabel || '确定';
+      els.confirmModal.classList.add('show');
+      const done = (val) => {
+        els.confirmModal.classList.remove('show');
+        els.confirmOk.onclick = null;
+        els.confirmCancel.onclick = null;
+        resolve(val);
+      };
+      els.confirmOk.onclick = () => done(true);
+      els.confirmCancel.onclick = () => done(false);
+    });
+  }
+
+  async function loadSessions() {
+    try {
+      const data = await api('/api/sessions');
+      state.sessions = data.items || [];
+      renderSessions();
+    } catch (e) { /* silent */ }
+  }
+
+  function closeSidebarMobile() { els.sidebar.classList.remove('open'); }
+
+  async function selectSession(id) {
+    try {
+      const session = await api('/api/sessions/' + encodeURIComponent(id));
+      state.currentSessionId = session.id;
+      state.messages = session.messages || [];
+      renderSessions();
+      renderAllMessages();
+      closeSidebarMobile();
+      scrollToBottom(false);
+    } catch (e) {
+      toast(e.message || '加载会话失败', true);
+    }
+  }
+
+  function newSession() {
+    state.currentSessionId = null;
+    state.messages = [];
+    els.messages.innerHTML = '';
+    els.welcome.style.display = '';
+    renderSessions();
+    closeSidebarMobile();
+    updateSendState();
+    els.input.focus();
+  }
+
+  async function deleteSession(id) {
+    const ok = await confirmDialog('删除会话', '删除后不可恢复，确定要删除这个会话吗？', '删除');
+    if (!ok) return;
+    try {
+      await api('/api/sessions/' + encodeURIComponent(id), { method: 'DELETE' });
+      if (state.currentSessionId === id) {
+        newSession();
+      }
+      await loadSessions();
+      toast('会话已删除');
+    } catch (e) { toast(e.message || '删除失败', true); }
+  }
+
+  // ---------------- messages rendering ----------------
+  function checksBadge(trace) {
+    if (!trace) return '';
+    if (trace.pending_confirmation) return '<span class="badge warn">待确认</span>';
+    const c = trace.checks;
+    if (!c || c.passed === null || c.passed === undefined) return '';
+    return c.passed ? '<span class="badge ok">评测通过</span>' : '<span class="badge bad">评测未通过</span>';
+  }
+
+  function renderInlineTrace(trace) {
+    if (!trace) return '';
+    const parts = [];
+    if (trace.skill_name || trace.route_reason) {
+      parts.push('<div class="tl-row"><span class="tl-dot"></span><div><b>路由</b> <span style="color:var(--muted)">' + esc(trace.route_reason || '') + '</span>' +
+        (trace.skill_name ? ' → <span class="chip">' + esc(trace.skill_name) + '</span>' : '') + '</div></div>');
+    }
+    (trace.tool_calls || []).forEach((c, i) => {
+      const argsStr = JSON.stringify(c.args || {});
+      const showArgs = argsStr && argsStr !== '{}' ? argsStr : '';
+      parts.push('<div class="tl-row' + (c.ok === false ? ' fail' : '') + '">' +
+        '<span class="tl-num">' + (i + 1) + '</span>' +
+        '<div style="flex:1;min-width:0">' +
+        '<div class="tl-title"><code class="tool-name">' + esc(c.name) + '</code>' +
+        (showArgs ? '<span class="tl-args">' + esc(showArgs) + '</span>' : '') +
+        '<span class="tl-state">' + (c.ok === false ? '✗' : '✓') + '</span></div>' +
+        '<div class="tl-summary">' + esc(c.summary || '') + '</div>' +
+        '</div></div>');
+    });
+    const checks = (trace.checks && trace.checks.checks) || [];
+    if (checks.length) {
+      parts.push('<div class="tl-checks">' + checks.map((ch) => {
+        const mark = ch.status === 'pass' ? '✓' : (ch.status === 'fail' ? '✗' : '–');
+        return '<span class="check-pill ' + esc(ch.status) + '" title="' + esc((ch.dimension || '') + ' · ' + (ch.detail || '')) + '">' + mark + ' ' + esc(ch.label) + '</span>';
+      }).join('') + '</div>');
+    }
+    if (trace.trace_id) {
+      parts.push('<button class="link-btn trace-open" type="button" data-trace-id="' + esc(trace.trace_id) + '">查看完整 Trace →</button>');
+    }
+    return '<div class="trace-inline" hidden>' + parts.join('') + '</div>';
+  }
+
+  function assistantMessageHtml(m) {
+    const t = m.trace || null;
+    const meta = [];
+    if (t && t.skill_name) meta.push('<span class="chip">' + esc(t.skill_name) + '</span>');
+    if (t && (t.tool_calls || []).length) {
+      meta.push('<button class="trace-toggle" type="button">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>' +
+        '执行过程 · ' + t.tool_calls.length + ' 步' +
+        '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>');
+    }
+    if (t) meta.push(checksBadge(t));
+    if (t && t.latency_ms != null) meta.push('<span class="meta-latency">' + t.latency_ms + ' ms</span>');
+    meta.push('<span class="msg-time">' + esc(fmtFullTime(m.created_at)) + '</span>');
+    return '<div class="msg assistant" data-msg-id="' + esc(m.id || '') + '">' +
+      '<div class="avatar" aria-hidden="true">' + LOGO_SVG + '</div>' +
+      '<div class="msg-body">' +
+      '<div class="bubble assistant-bubble md">' + renderMarkdown(m.content || '') + '</div>' +
+      '<div class="msg-meta">' + meta.join('') + '</div>' +
+      renderInlineTrace(t) +
+      '</div></div>';
+  }
+
+  function userMessageHtml(m) {
+    return '<div class="msg user" data-msg-id="' + esc(m.id || '') + '">' +
+      '<span class="msg-time">' + esc(fmtTime(m.created_at)) + '</span>' +
+      '<div class="user-bubble">' + esc(m.content || '') + '</div></div>';
+  }
+
+  function renderAllMessages() {
+    const has = state.messages.length > 0;
+    els.welcome.style.display = has ? 'none' : '';
+    els.messages.innerHTML = state.messages.map((m) => (m.role === 'user' ? userMessageHtml(m) : assistantMessageHtml(m))).join('');
+  }
+
+  function appendUserMessage(msg) {
+    els.welcome.style.display = 'none';
+    els.messages.insertAdjacentHTML('beforeend', userMessageHtml(msg));
+    scrollToBottom(true);
+  }
+
+  function scrollToBottom(smooth) {
+    const el = els.chatScroll;
+    requestAnimationFrame(() => {
+      el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    });
+  }
+
+  // ---------------- streaming ----------------
+  function createPendingMessage() {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg assistant';
+    wrap.id = 'pendingMsg';
+    wrap.innerHTML =
+      '<div class="avatar" aria-hidden="true">' + LOGO_SVG + '</div>' +
+      '<div class="msg-body">' +
+      '<div class="stream-status"><span class="spinner"></span><span class="status-text">正在理解您的问题…</span></div>' +
+      '<div class="live-steps"></div>' +
+      '<div class="bubble assistant-bubble md" style="display:none"></div>' +
+      '</div>';
+    els.messages.appendChild(wrap);
+    scrollToBottom(true);
+    return wrap;
+  }
+
+  function setStatus(pending, text) {
+    const el = pending.querySelector('.status-text');
+    if (el) el.textContent = text;
+  }
+
+  function addLiveStep(pending, html, cls) {
+    const box = pending.querySelector('.live-steps');
+    if (!box) return null;
+    const row = document.createElement('div');
+    row.className = 'live-step' + (cls ? ' ' + cls : '');
+    row.innerHTML = html;
+    box.appendChild(row);
+    scrollToBottom(true);
+    return row;
+  }
+
+  function handleRunEvent(ev, pending) {
+    const d = ev.data || {};
+    const type = ev.type;
+    if (type === 'route') {
+      if (d.action === 'run' || d.action === 'confirm') {
+        setStatus(pending, '已路由到技能「' + (d.skill_name || d.skill_id) + '」');
+        addLiveStep(pending, '<span class="li">→</span><span class="lsum">路由到技能 <b>' + esc(d.skill_name || '') + '</b><span style="color:var(--faint)"> · ' + esc(d.reason || '') + '</span></span>', 'ok');
+      } else if (d.action === 'cancel') {
+        setStatus(pending, '已取消待确认的操作');
+      } else {
+        setStatus(pending, '没有匹配到技能，准备给出引导…');
+      }
+    } else if (type === 'step_start') {
+      setStatus(pending, '正在执行：' + (d.title || d.tool || '步骤'));
+    } else if (type === 'tool_call') {
+      const argsStr = JSON.stringify(d.args || {});
+      const row = addLiveStep(pending,
+        '<span class="li">⚙</span><span class="lname">' + esc(d.name) + '</span>' +
+        '<span class="lsum">' + esc(d.title || '正在调用工具…') + '</span>' +
+        (argsStr && argsStr !== '{}' ? '<span class="largs">' + esc(argsStr) + '</span>' : ''), '');
+      if (row) row.dataset.callId = d.call_id || '';
+      setStatus(pending, '正在调用工具 ' + d.name + ' …');
+    } else if (type === 'tool_result') {
+      const rows = pending.querySelectorAll('.live-step');
+      let target = null;
+      rows.forEach((r) => { if (r.dataset.callId === d.call_id) target = r; });
+      const ok = d.ok !== false;
+      if (target) {
+        target.classList.add(ok ? 'ok' : 'warn');
+        const li = target.querySelector('.li');
+        if (li) li.textContent = ok ? '✓' : '!';
+        const sum = target.querySelector('.lsum');
+        if (sum) sum.textContent = d.summary || (ok ? '完成' : '失败');
+        const args = target.querySelector('.largs');
+        if (args) args.remove();
+      } else {
+        addLiveStep(pending, '<span class="li">' + (ok ? '✓' : '!') + '</span><span class="lname">' + esc(d.name) + '</span><span class="lsum">' + esc(d.summary || '') + '</span>', ok ? 'ok' : 'warn');
+      }
+      setStatus(pending, '工具返回，继续处理…');
+    } else if (type === 'step_skipped') {
+      addLiveStep(pending, '<span class="li">–</span><span class="lsum">跳过步骤「' + esc(d.title || '') + '」<span style="color:var(--faint)"> · ' + esc(d.reason || '') + '</span></span>', 'warn');
+    } else if (type === 'confirm') {
+      setStatus(pending, '等待您的确认…');
+    } else if (type === 'llm') {
+      addLiveStep(pending, '<span class="li">AI</span><span class="lsum">LLM 第 ' + (d.round || 1) + ' 轮' + ((d.tool_calls || []).length ? ' · 请求工具 ' + d.tool_calls.join('、') : '') + '</span>', '');
+    } else if (type === 'answer') {
+      const bubble = pending.querySelector('.assistant-bubble');
+      if (bubble) {
+        bubble.style.display = '';
+        bubble.innerHTML = renderMarkdown(d.content || '');
+      }
+      setStatus(pending, d.pending ? '等待您的确认…' : '回复已生成');
+      scrollToBottom(true);
+    } else if (type === 'error') {
+      addLiveStep(pending, '<span class="li">!</span><span class="lsum">' + esc(d.message || '发生错误') + '</span>', 'warn');
+    }
+  }
+
+  function finalizeAssistant(data, pendingEl, userText) {
+    const createdAt = new Date().toISOString();
+    const msg = {
+      id: data.message_id || ('local-' + Date.now()),
+      role: 'assistant',
+      content: data.answer || '',
+      created_at: createdAt,
+      trace: {
+        trace_id: data.trace_id,
+        skill_id: data.skill_id,
+        skill_name: data.skill_name,
+        route_reason: data.route_reason,
+        mode: data.mode,
+        latency_ms: data.latency_ms,
+        llm_rounds: data.llm_rounds,
+        tokens: data.tokens,
+        tool_calls: data.tool_calls || [],
+        checks: data.checks || null,
+        pending_confirmation: !!data.pending_confirmation,
+      },
+    };
+    state.messages.push(msg);
+    pendingEl.insertAdjacentHTML('afterend', assistantMessageHtml(msg));
+    pendingEl.remove();
+    scrollToBottom(true);
+    // 刷新侧边栏标题
+    loadSessions();
+  }
+
+  function failPending(pendingEl, message) {
+    const status = pendingEl.querySelector('.stream-status');
+    if (status) {
+      status.innerHTML = '<span style="color:#b42318;font-weight:600">请求失败</span><span>' + esc(message || '请稍后重试') + '</span>';
+    }
+    const sp = pendingEl.querySelector('.spinner');
+    if (sp) sp.remove();
+  }
+
+  async function streamChat(sessionId, message, onEvent) {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, message: message }),
+    });
+    if (!res.ok || !res.body) {
+      let detail = '';
+      try { detail = (await res.json()).detail || ''; } catch (e) { /* ignore */ }
+      throw new Error(detail || ('请求失败 ' + res.status));
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buf += decoder.decode(chunk.value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        const raw = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        let event = 'message';
+        let data = '';
+        raw.split('\n').forEach((line) => {
+          if (line.startsWith('event:')) event = line.slice(6).trim();
+          else if (line.startsWith('data:')) data += line.slice(5).trim();
+        });
+        if (!data) continue;
+        try { onEvent(event, JSON.parse(data)); } catch (e) { console.warn('SSE parse error', e); }
+      }
+    }
+  }
+
+  function updateSendState() {
+    const hasText = els.input.value.trim().length > 0;
+    els.sendBtn.disabled = state.running || !hasText;
+  }
+
+  async function sendMessage(text) {
+    const message = (text || '').trim();
+    if (!message || state.running) return;
+    state.running = true;
+    els.input.value = '';
+    autoResize();
+    updateSendState();
+
+    const userMsg = { role: 'user', content: message, created_at: new Date().toISOString() };
+    state.messages.push(userMsg);
+    appendUserMessage(userMsg);
+    const pending = createPendingMessage();
+
+    try {
+      await streamChat(state.currentSessionId, message, (event, data) => {
+        if (event === 'session') {
+          if (data.session_id && data.session_id !== state.currentSessionId) {
+            state.currentSessionId = data.session_id;
+            renderSessions();
+          }
+          if (data.title) {
+            const item = state.sessions.find((s) => s.id === data.session_id);
+            if (item) { item.title = data.title; renderSessions(); }
+          }
+        } else if (event === 'run') {
+          handleRunEvent(data, pending);
+        } else if (event === 'done') {
+          finalizeAssistant(data, pending, message);
+        } else if (event === 'error') {
+          failPending(pending, data.message);
+        }
+      });
+    } catch (err) {
+      failPending(pending, err.message || '网络异常');
+    } finally {
+      state.running = false;
+      updateSendState();
+      els.input.focus();
+    }
+  }
+
+  // ---------------- trace drawer ----------------
+  function eventSummary(ev) {
+    const d = ev.data || {};
+    const type = ev.type;
+    switch (type) {
+      case 'route': {
+        const actionText = { run: '路由', confirm: '确认上一轮操作', cancel: '取消上一轮操作', clarify: '未命中技能' }[d.action] || '路由';
+        return '<b>' + actionText + '</b>' + (d.skill_name ? ' → <code>' + esc(d.skill_name) + '</code>' : '') + (d.reason ? ' <span style="color:var(--muted)">· ' + esc(d.reason) + '</span>' : '');
+      }
+      case 'step_start': return '开始步骤：<b>' + esc(d.title || d.tool || '') + '</b>';
+      case 'step_skipped': return '跳过步骤：' + esc(d.title || '') + ' <span style="color:var(--muted)">· ' + esc(d.reason || '') + '</span>';
+      case 'tool_call': return '调用 <code>' + esc(d.name) + '</code><div class="ev-json">' + esc(JSON.stringify(d.args || {})) + '</div>';
+      case 'tool_result': return (d.ok === false ? '返回失败：' : '返回：') + esc(d.summary || '') + '<div class="ev-json">' + esc(JSON.stringify(d.result || {}).slice(0, 160)) + '</div>';
+      case 'confirm': return '写操作确认：<b>' + esc(d.title || d.action || '') + '</b>';
+      case 'llm': return 'LLM 第 ' + (d.round || 1) + ' 轮' + ((d.tool_calls || []).length ? ' · 请求工具 ' + esc(d.tool_calls.join('、')) : '') + (d.content_preview ? ' <span style="color:var(--muted)">· ' + esc(d.content_preview.slice(0, 80)) + '</span>' : '');
+      case 'answer': return (d.pending ? '等待确认：' : '生成回复：') + '<span style="color:var(--muted)">' + esc((d.content || '').slice(0, 80).replace(/\n/g, ' ')) + '…</span>';
+      case 'error': return '<span style="color:#b42318">' + esc(d.message || '错误') + '</span>';
+      default: return esc(type);
+    }
+  }
+
+  function renderTraceDetail(trace) {
+    const checks = trace.checks || {};
+    const checkList = checks.checks || [];
+    const toolCalls = trace.tool_calls || [];
+    const metrics = [
+      ['总耗时', (trace.latency_ms != null ? trace.latency_ms + ' ms' : '—')],
+      ['首字 / TTFT', (trace.ttft_ms != null ? trace.ttft_ms + ' ms' : '—')],
+      ['LLM 轮次', (trace.llm_rounds != null ? trace.llm_rounds : 0)],
+      ['Token', ((trace.tokens && trace.tokens.total) || 0)],
+      ['工具调用', toolCalls.length + ' 次'],
+      ['模式', trace.mode === 'llm' ? '在线 LLM' : 'SOP 规则'],
+    ];
+    let html = '<div class="trace-metrics">' + metrics.map((m) =>
+      '<div class="tm-card"><div class="tm-label">' + esc(m[0]) + '</div><div class="tm-value">' + esc(m[1]) + '</div></div>').join('') + '</div>';
+
+    // 路由
+    html += '<div class="detail-section"><h3>路由</h3>' +
+      '<div style="font-size:13px;line-height:1.7">' +
+      (trace.skill_name ? '<span class="chip">' + esc(trace.skill_name) + '</span> <span style="color:var(--faint);font-family:monospace;font-size:11px">' + esc(trace.skill_id || '') + '</span>' : '<span class="badge muted">未命中技能</span>') +
+      '<div style="color:var(--muted);margin-top:4px">' + esc(trace.route_reason || '') + '</div></div></div>';
+
+    // 评测检查
+    html += '<div class="detail-section"><h3>评测检查</h3>';
+    if (trace.pending_confirmation) {
+      html += '<div class="verdict warn">⏳ 等待用户确认写操作，本轮暂不评测</div>';
+    } else if (checks.passed === true) {
+      html += '<div class="verdict ok">✓ 评测通过 · 得分 ' + Math.round((checks.score || 0) * 100) + '%</div>';
+    } else if (checks.passed === false) {
+      html += '<div class="verdict bad">✗ 评测未通过 · 得分 ' + Math.round((checks.score || 0) * 100) + '%</div>';
+    } else {
+      html += '<div class="verdict warn">— 未命中技能，未做任务评测</div>';
+    }
+    checkList.forEach((c) => {
+      const icon = c.status === 'pass' ? '✓' : (c.status === 'fail' ? '✗' : '–');
+      html += '<div class="check-item"><span class="ci-icon ' + esc(c.status) + '">' + icon + '</span>' +
+        '<div><div><span class="ci-label">' + esc(c.label) + '</span><span class="ci-dim">' + esc(c.dimension || '') + '</span></div>' +
+        '<div class="ci-detail">' + esc(c.detail || '') + '</div></div></div>';
+    });
+    html += '</div>';
+
+    // 时间线
+    html += '<div class="detail-section"><h3>执行时间线</h3>';
+    (trace.events || []).forEach((ev) => {
+      html += '<div class="ev-row"><div class="ev-ms">+' + (ev.elapsed_ms || 0) + 'ms</div>' +
+        '<div class="ev-ico">' + ({ route: '→', tool_call: '⚙', tool_result: '✓', confirm: '?', answer: '💬', error: '!', llm: 'AI', step_start: '▸', step_skipped: '–' }[ev.type] || '·') + '</div>' +
+        '<div class="ev-body">' + eventSummary(ev) + '</div></div>';
+    });
+    if (!(trace.events || []).length) html += '<div style="color:var(--faint);font-size:12px">暂无事件</div>';
+    html += '</div>';
+
+    // 原始 JSON
+    html += '<div class="detail-section"><details class="raw-details"><summary>查看原始 JSON</summary><pre class="raw">' + esc(JSON.stringify(trace, null, 2)) + '</pre></details></div>';
+    return html;
+  }
+
+  async function openTrace(traceId) {
+    els.drawerTitle.textContent = '运行 Trace';
+    els.drawerSub.textContent = traceId;
+    els.drawerBody.innerHTML = '<div style="padding:30px;text-align:center;color:var(--muted)">加载中…</div>';
+    openDrawer();
+    try {
+      const trace = await api('/api/traces/' + encodeURIComponent(traceId));
+      els.drawerSub.textContent = trace.id + ' · ' + fmtFullTime(trace.created_at);
+      els.drawerBody.innerHTML = renderTraceDetail(trace);
+    } catch (e) {
+      els.drawerBody.innerHTML = '<div style="padding:30px;text-align:center;color:#b42318">' + esc(e.message || '加载失败') + '</div>';
+    }
+  }
+
+  function openDrawer() {
+    els.drawer.classList.add('open');
+    els.backdrop.classList.add('show');
+  }
+
+  function closeDrawer() {
+    els.drawer.classList.remove('open');
+    els.backdrop.classList.remove('show');
+  }
+
+  // ---------------- events ----------------
+  function autoResize() {
+    els.input.style.height = 'auto';
+    els.input.style.height = Math.min(els.input.scrollHeight, 160) + 'px';
+  }
+
+  function bindEvents() {
+    els.newChatBtn.addEventListener('click', newSession);
+    els.menuBtn.addEventListener('click', () => els.sidebar.classList.toggle('open'));
+
+    els.sessionList.addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del]');
+      if (del) { e.stopPropagation(); deleteSession(del.dataset.del); return; }
+      const item = e.target.closest('[data-sid]');
+      if (item) selectSession(item.dataset.sid);
+    });
+
+    els.suggestions.addEventListener('click', (e) => {
+      const s = e.target.closest('.suggestion');
+      if (s) sendMessage(s.dataset.prompt || '');
+    });
+
+    els.messages.addEventListener('click', (e) => {
+      const toggle = e.target.closest('.trace-toggle');
+      if (toggle) {
+        const body = toggle.closest('.msg-body');
+        const inline = body && body.querySelector('.trace-inline');
+        if (inline) {
+          inline.hidden = !inline.hidden;
+          toggle.classList.toggle('open', !inline.hidden);
+        }
+        return;
+      }
+      const opener = e.target.closest('.trace-open');
+      if (opener) openTrace(opener.dataset.traceId);
+    });
+
+    els.input.addEventListener('input', () => { autoResize(); updateSendState(); });
+    els.input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        sendMessage(els.input.value);
+      }
+    });
+    els.sendBtn.addEventListener('click', () => sendMessage(els.input.value));
+
+    els.drawerClose.addEventListener('click', closeDrawer);
+    els.backdrop.addEventListener('click', () => { closeDrawer(); els.sidebar.classList.remove('open'); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+  }
+
+  function applyModeUI(mode, model) {
+    if (mode === 'llm') {
+      els.modeDot.classList.add('llm');
+      els.modeText.textContent = '在线模式';
+      els.modeSub.textContent = model ? ('模型：' + model) : '已接入 LLM';
+    } else {
+      els.modeDot.classList.remove('llm');
+      els.modeText.textContent = '演示模式';
+      els.modeSub.textContent = 'SOP 规则引擎 · 无需大模型';
+    }
+  }
+
+  async function init() {
+    bindEvents();
+    try {
+      const health = await api('/api/health');
+      applyModeUI(health.mode, health.model);
+    } catch (e) { /* ignore */ }
+    await loadSessions();
+    if (state.sessions.length) {
+      await selectSession(state.sessions[0].id);
+    } else {
+      newSession();
+    }
+    updateSendState();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
