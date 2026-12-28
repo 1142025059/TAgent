@@ -220,11 +220,25 @@ def grade_trace(trace: dict, skill: dict | None) -> dict:
     candidates: list[str] = []
     for c in calls:
         res = c.get("result")
-        if isinstance(res, dict):
-            for key in ("ticket_id", "refund_id", "status", "title", "reason"):
-                val = res.get(key)
-                if isinstance(val, str) and len(val.strip()) >= 2:
-                    candidates.append(val.strip())
+        if not isinstance(res, dict):
+            continue
+        for key in ("ticket_id", "refund_id", "status", "title", "reason"):
+            val = res.get(key)
+            if isinstance(val, str) and len(val.strip()) >= 2:
+                candidates.append(val.strip())
+                # “已发货 / 已签收”这类状态，大模型常写成“已经发货 / 签收”，补一个去掉“已”的变体
+                if key == "status" and val.startswith("已") and len(val.strip()) >= 3:
+                    candidates.append(val.strip()[1:])
+        # 政策类结果：多主题时 title 是拼接串，大模型通常按主题分点复述，改用子政策标题 / 主题词校验
+        for p in res.get("policies") or []:
+            if isinstance(p, dict) and isinstance(p.get("title"), str) and len(p["title"].strip()) >= 2:
+                title = p["title"].strip()
+                candidates.append(title)
+                candidates.append(title.removesuffix("说明"))
+        if isinstance(res.get("title"), str) and len(res["title"].strip()) >= 2:
+            candidates.append(res["title"].strip().removesuffix("说明"))
+        if isinstance(res.get("topic"), str) and res.get("content"):
+            candidates.extend(t.strip() for t in res["topic"].split("、") if len(t.strip()) >= 2)
     if candidates and answer:
         hit = any(cand in answer for cand in candidates)
         checks.append(

@@ -81,7 +81,7 @@ def seed_skills() -> list[dict]:
             "version": 1,
             "triggers": ["退款政策", "退货政策", "换货政策", "退换货", "运费", "七天无理由", "无理由", "怎么退", "能退吗", "可以退吗", "可以退", "能不能退", "退款吗", "退吗", "退钱", "规则", "政策", "价保", "保价", "发票", "谁承担", "谁出", "运费险", "多久到账", "多久退", "到账", "换货", "退货"],
             "allowed_tools": ["query_policy"],
-            "instructions": "根据用户问题确定政策主题并调用 query_policy，回复严格基于工具返回的政策原文，不做超出政策的承诺。",
+            "instructions": "根据用户问题调用 query_policy（支持一次传入多个主题，调用一次即可覆盖，不要重复调用），回复严格基于工具返回的政策原文，不做超出政策的承诺。",
             "steps": [
                 {
                     "id": "query_policy",
@@ -108,7 +108,7 @@ def seed_skills() -> list[dict]:
             "version": 1,
             "triggers": ["申请退款", "申请退货", "申请售后", "我要退货", "我要退款", "我想退款", "我想退货", "想退货", "想退款", "办理退货", "办理退款", "退款申请", "退货申请", "退一下", "想退", "想退钱", "帮我退", "给我退", "退掉", "不想要", "要退款", "要退货", "申请退", "售后申请", "退个", "退了吧"],
             "allowed_tools": ["query_order", "check_after_sale_eligibility", "apply_refund"],
-            "instructions": "先查询订单并核验售后资格；只有资格核验通过时才可提交退款申请，提交前必须征得用户明确确认；不满足条件时说明原因并引导转人工。",
+            "instructions": "先调用 query_order 查询订单，再调用 check_after_sale_eligibility 核验售后资格（reason 可留空或使用用户原话）；资格通过后必须直接调用 apply_refund 发起退款（调用后系统会自动向用户展示确认问题并等待确认，不要在文字里重复询问是否确认，也不要提前声称已提交）；资格不通过时说明原因并引导转人工。",
             "steps": [
                 {"id": "query_order", "title": "查询订单", "tool": "query_order", "args": {}, "when": None, "save_as": "order", "confirm": False},
                 {

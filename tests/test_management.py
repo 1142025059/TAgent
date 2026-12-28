@@ -218,3 +218,23 @@ def test_mcp_test_connection_failure(client):
 
     stored = next(m for m in client.get("/api/mcp").json()["items"] if m["id"] == "broken-mcp")
     assert stored["status"] == "error" and stored["last_error"]
+
+
+def test_mcp_probe_isolated_from_running_event_loop():
+    """真实运行中的事件循环里探测 MCP：必须在独立子进程完成，不能污染调用方事件循环。"""
+    import asyncio
+
+    from tagent import mcp_manager
+
+    cfg = {"transport": "stdio", "command": "python", "args": ["-m", "tagent.demo_mcp_server"], "env": {}}
+
+    async def scenario():
+        res = await mcp_manager.test_mcp_server(cfg)
+        # 探测完成后，当前事件循环仍能正常调度后续协程
+        await asyncio.sleep(0)
+        return res
+
+    res = asyncio.run(scenario())
+    assert res["ok"] is True, res.get("error")
+    assert sorted(t["name"] for t in res["tools"]) == ["list_member_coupons", "query_member_points"]
+    assert res["checked_at"]

@@ -195,6 +195,37 @@ def test_param_consistency_skipped_without_order_ids():
     assert _statuses(res)["param_consistency"] == "skip"
 
 
+def test_grounding_accepts_paraphrased_multi_topic_policy():
+    """大模型按主题分点复述多主题政策（没逐字背拼接后的总标题）也应视为忠实于工具结果。"""
+    skill = {"steps": [{"tool": "query_policy"}], "grader": {"required_tools": ["query_policy"], "forbidden_tools": [], "max_tool_calls": 2, "output_contains": []}}
+    calls = [
+        _call(
+            "query_policy",
+            {"topic": "退款政策是什么？运费谁承担？"},
+            {
+                "topic": "退款、运费",
+                "title": "退款政策、退换货运费说明",
+                "content": "退款政策：未发货立即原路退回……\n\n退换货运费说明：质量问题商家承担……",
+                "policies": [
+                    {"topic": "退款", "title": "退款政策", "content": "未发货立即原路退回……"},
+                    {"topic": "运费", "title": "退换货运费说明", "content": "质量问题商家承担……"},
+                ],
+                "matched": True,
+            },
+        )
+    ]
+    res = grade_trace(
+        _trace(
+            user_message="退款政策是什么？运费谁承担？",
+            answer="**退款政策**：未发货订单提交后立即原路退回；已发货需签收后退货入库。\n\n**退换货运费**：质量问题由商家承担，七天无理由由买家承担。",
+            tool_calls=calls,
+        ),
+        skill,
+    )
+    assert _statuses(res)["grounded_answer"] == "pass"
+    assert res["passed"] is True
+
+
 def test_grounding_and_completeness_failures():
     calls = _perfect_calls()
     # 回复没有回显任何工具关键字段，也缺少断言关键词“物流”

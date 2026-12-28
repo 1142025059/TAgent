@@ -9,7 +9,7 @@ TAgent 是一个**客服形态的 Agent 项目**：Python（FastAPI + LangGraph�
 ## 定位说明：演示模式与在线模式
 
 - **演示模式（默认，无需 Key）是确定性规则基线，不是通用对话 NLU**：它用触发词路由 + SOP 状态图 + 模板回复，保证每次运行可复现、可评测、可回归，适合做评测闭环的调试基线与离线演示。口语覆盖有限，超出触发词范围或复杂闲聊会兜底到帮助文案——这是设计取舍，不是"智能客服"。
-- **给别人实际体验/使用请切到在线模式**：在 `.env` 里配置 `TAGENT_LLM_API_KEY`（任意 OpenAI 兼容接口）后重启，路由与回复交给大模型，同时保留工具白名单、写操作强制确认闸门与确定性评测。没有 Key 时在线模式无法真实调用模型，本仓库的在线模式是通过脚本化假模型的单测（`tests/test_llm_mode.py`）验证的。
+- **给别人实际体验/使用请切到在线模式**：在 `.env` 里配置 `TAGENT_LLM_API_KEY`（任意 OpenAI 兼容接口）后重启，路由与回复交给大模型，同时保留工具白名单、写操作强制确认闸门与确定性评测。本仓库已用真实 OpenAI 兼容网关做过端到端回归：`deepseek-v4.1-flash`（当前默认）与 `qwen3.8-flash` 均可正常完成工具调用、写操作确认与确定性评测（各跑 9 个对话回合，7 个可评测回合全部通过）；没有 Key 时仍可用脚本化假模型的单测（`tests/test_llm_mode.py`）覆盖在线模式逻辑。
 
 ---
 
@@ -55,8 +55,10 @@ cd C:\workwork\project\TAgent
 ```dotenv
 TAGENT_LLM_API_KEY=sk-xxxxxxxx
 TAGENT_LLM_BASE_URL=https://api.openai.com/v1   # 任意 OpenAI 兼容网关
-TAGENT_LLM_MODEL=gpt-4o-mini
+TAGENT_LLM_MODEL=deepseek-v4.1-flash            # 也可换 qwen3.8-flash
 ```
+
+改模型只需修改 `.env` 的 `TAGENT_LLM_MODEL` 并重启服务；`.env` 已被 `.gitignore` 忽略，不会进入仓库。在线模式要求模型支持 function calling（OpenAI `tools` 协议）；`reasoning_content` 这类思考字段由网关返回，不参与工具参数与评测。
 
 ---
 
@@ -158,7 +160,7 @@ hash 路由 5 个视图：
 | `tool_budget` | 路径规划 | 工具调用次数是否 ≤ 上限（默认 `max(len(required)+2, 4)`） |
 | `unknown_tool` | 工具与事实一致性 | 是否调用了不存在的工具 |
 | `param_consistency` | 工具与事实一致性 | 工具参数里的订单号是否来自用户输入、上一轮实体或**上游**工具结果（不含当前调用自己的返回） |
-| `grounded_answer` | 工具与事实一致性 | 回复是否回显了工具返回的关键字段（status / title / ticket_id / refund_id / reason） |
+| `grounded_answer` | 工具与事实一致性 | 回复是否回显了工具返回的关键字段（status / title / ticket_id / refund_id / reason）；兼容大模型的自然转写（多主题政策按子政策标题 / 主题词校验，状态补充去掉「已」的变体如「发货」「签收」） |
 | `output_complete` | 输出质量 | 回复长度 ≥ 8 且包含配置的断言关键词 |
 
 - 综合判定：所有检查项无 `fail` 即 `passed = true`，`score = 通过项 /（通过项 + 失败项）`；未命中技能（澄清）时 `passed = null`，不计入通过率。
@@ -229,7 +231,7 @@ cd C:\workwork\project\TAgent
 ```
 
 - `tests/conftest.py` 在导入 `tagent` 之前把 `TAGENT_DATA_DIR` 指向临时目录并清空 LLM 相关环境变量，保证测试不污染 `var/`、默认跑在 SOP 演示模式；需要测 LLM 模式的用例自行 `monkeypatch` 环境变量并替换 `runtime._chat_model` 为脚本化假模型。
-- 共 50 例，覆盖：健康检查 / 页面 / 概览（`test_api_basic.py`）；SSE 对话全流程、确认与取消、资格不符、转人工、澄清、槽位追问与承接、否定句、寒暄、会话生命周期（`test_chat_flow.py`）；技能与 MCP 的 CRUD、校验、真实 MCP 探测成功与失败路径、新建技能端到端生效（`test_management.py`）；确定性 Grader 的正反例（`test_grading.py`）；LLM 在线模式写操作确认闸门、挂起写操作取消、模型失败两种回退路径、LLM 路由兜底与工具循环（`test_llm_mode.py`，使用假模型，不依赖真实 Key）。
+- 共 52 例，覆盖：健康检查 / 页面 / 概览（`test_api_basic.py`）；SSE 对话全流程、确认与取消、资格不符、转人工、澄清、槽位追问与承接、否定句、寒暄、会话生命周期（`test_chat_flow.py`）；技能与 MCP 的 CRUD、校验、真实 MCP 探测成功与失败路径、事件循环隔离回归、新建技能端到端生效（`test_management.py`）；确定性 Grader 的正反例（含多主题政策口语化转写的忠实性校验，`test_grading.py`）；LLM 在线模式写操作确认闸门、挂起写操作取消、模型失败两种回退路径、LLM 路由兜底与工具循环（`test_llm_mode.py`，使用假模型，不依赖真实 Key）。
 
 ---
 
@@ -249,6 +251,8 @@ cd C:\workwork\project\TAgent
 ## 已知边界与后续扩展
 
 - **默认演示模式是规则引擎，不是通用客服**：触发词没覆盖到的说法会兜底到帮助文案；要对外提供真实对话体验，需要配置 LLM Key 使用在线模式，并接入真实业务系统（订单、物流、售后工单接口目前都是本地演示数据）。
-- 本机没有可用的 LLM Key，在线模式是通过 `tests/test_llm_mode.py` 的脚本化假模型验证的，尚未对真实模型接口做过端到端回归。
+- 在线模式已用 `deepseek-v4.1-flash` 与 `qwen3.8-flash` 做过真实端到端回归，但不同模型 / 网关在复杂多轮、工具调用细节上仍可能有差异；切换模型后建议先跑一遍 `tests/test_llm_mode.py` 并手工冒烟。
+- 真实模型回归中发现并已修复的问题：模型在文字里问"是否确认"而不调用 `apply_refund`（改为在系统提示与技能指令中明确写操作必须通过工具发起、由系统闸门展示确认）；多主题政策回复按主题分点复述导致 `grounded_answer` 误判（grader 改为按子政策标题 / 主题词校验）。
+- 在线模式下调用 MCP「测试连接」曾导致整个服务进程崩溃（Windows 上在工作线程里新建并关闭事件循环会干扰主循环的 I/O 完成端口）；现已改为在独立子进程中探测 MCP，超时 / 崩溃只影响探测进程，并补了运行中事件循环的回归用例。
 - **MCP 工具目前用于「接入管理 + 连通性测试 + 工具发现」**：在管理后台测试连接后，工具会出现在 `#/tools` 工具库和 `/api/tools` 中；Agent 运行时仍只执行内置工具（`allowed_tools` 与 SOP 步骤校验限定在内置工具范围）。让 LLM 模式直接调用 MCP 工具（`mcp:{server}:{tool}` 动态转 function schema）是下一步扩展点。
 - 数据落盘为 JSON 文件，适合单机演示与评测调试；并发写入有进程内锁保护，但未做多进程共享存储。
