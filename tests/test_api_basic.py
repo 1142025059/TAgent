@@ -20,6 +20,9 @@ def test_pages_served(client):
     assert chat_page.headers["content-type"].startswith("text/html")
     assert "TAgent" in chat_page.text
     assert "/api/chat" in chat_page.text
+    # 用户对话页是面向客户的界面：不能出现评测结论 / 内部执行过程等后台信息
+    for leaked in ("评测通过", "评测未通过", "执行过程", "运行 Trace", "评测检查"):
+        assert leaked not in chat_page.text
 
     admin_page = client.get("/admin")
     assert admin_page.status_code == 200

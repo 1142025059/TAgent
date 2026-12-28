@@ -152,3 +152,39 @@ def test_llm_route_fallback_and_tool_loop(client, chat, monkeypatch):
     assert done["tokens"]["total"] == 45
     assert done["checks"]["passed"] is True
     assert ("bind_tools", 2) in fake.calls  # order_logistics 的 allowed_tools 绑定给模型
+
+
+def test_llm_mode_missing_order_info_asks_first_and_is_not_graded_fail(client, chat, monkeypatch):
+    """在线模式下只说「我要退货」但没给订单号：先追问补充信息，不调用模型，也不判评测失败。"""
+    fake = FakeModel([])  # 不应调用模型：缺槽位在路由阶段就被拦截
+    _enable_llm(monkeypatch, fake)
+
+    _, first = chat("我要退货")
+    assert first["mode"] == "llm"
+    assert first["skill_id"] == "after_sale_apply"
+    assert first["awaiting_slot"] is True
+    assert first["pending_confirmation"] is False
+    assert _tools(first) == []
+    assert "订单号" in first["answer"]
+    assert first["checks"]["passed"] is None
+    assert first["checks"]["checks"][0]["id"] == "slot_filling"
+    assert first["checks"]["checks"][0]["status"] == "skip"
+    assert fake.calls == []
+    sid = first["session_id"]
+    assert client.get(f"/api/sessions/{sid}").json()["awaiting"]["skill_id"] == "after_sale_apply"
+
+    # 补齐订单号后承接上一轮退货诉求，进入在线 ReAct 流程，写操作仍需确认
+    fake2 = FakeModel(
+        [
+            FakeMsg(tool_calls=[{"name": "query_order", "args": {"order_id": "DD20261201003"}, "id": "c1"}]),
+            FakeMsg(tool_calls=[{"name": "check_after_sale_eligibility", "args": {"order_id": "DD20261201003", "reason": "退货"}, "id": "c2"}]),
+            FakeMsg(tool_calls=[{"name": "apply_refund", "args": {"order_id": "DD20261201003", "reason": "退货"}, "id": "c3"}]),
+        ]
+    )
+    _enable_llm(monkeypatch, fake2)
+    _, second = chat("订单 DD20261201003", sid)
+    assert second["skill_id"] == "after_sale_apply"
+    assert second["awaiting_slot"] is False
+    assert second["pending_confirmation"] is True
+    assert _tools(second) == ["query_order", "check_after_sale_eligibility"]
+    assert client.get(f"/api/sessions/{sid}").json()["awaiting"] is None

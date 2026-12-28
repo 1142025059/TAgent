@@ -405,7 +405,7 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
             <svg viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10.6l-4.2 3.1c-.66.49-1.6.02-1.6-.81V6.5Z" fill="#fff"/><path d="M8.5 9h7M8.5 11.8h4.2" stroke="#3056d3" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>
           </div>
           <h1>你好，我是 TAgent 客服助手 👋</h1>
-          <p>可以帮你查询订单物流、解答退换货政策、办理退款申请，也可以随时转接人工客服。每次回复都会附上可追溯的执行过程。</p>
+          <p>可以帮你查询订单物流、解答退换货政策、办理退款申请，也可以随时转接人工客服。</p>
           <div class="suggestions" id="suggestions">
             <div class="suggestion" data-prompt="查一下我的订单 DD20261201001 到哪了">
               <div class="s-icon">📦</div>
@@ -442,18 +442,6 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
 </div>
 
 <div class="backdrop" id="backdrop"></div>
-<aside class="drawer" id="drawer" aria-hidden="true">
-  <div class="drawer-head">
-    <div>
-      <h2 class="drawer-title" id="drawerTitle">运行 Trace</h2>
-      <div class="drawer-sub" id="drawerSub"></div>
-    </div>
-    <button class="icon-btn" id="drawerClose" type="button" aria-label="关闭">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-    </button>
-  </div>
-  <div class="drawer-body" id="drawerBody"></div>
-</aside>
 
 <div class="toast" id="toast"></div>
 <div class="modal-mask" id="confirmModal">
@@ -487,7 +475,7 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
     modeDot: $('modeDot'), modeText: $('modeText'), modeSub: $('modeSub'),
     chatScroll: $('chatScroll'), welcome: $('welcome'), messages: $('messages'), suggestions: $('suggestions'),
     input: $('input'), sendBtn: $('sendBtn'),
-    backdrop: $('backdrop'), drawer: $('drawer'), drawerTitle: $('drawerTitle'), drawerSub: $('drawerSub'), drawerBody: $('drawerBody'), drawerClose: $('drawerClose'),
+    backdrop: $('backdrop'),
     toast: $('toast'), confirmModal: $('confirmModal'), confirmTitle: $('confirmTitle'), confirmText: $('confirmText'), confirmOk: $('confirmOk'), confirmCancel: $('confirmCancel'),
   };
 
@@ -653,66 +641,12 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
   }
 
   // ---------------- messages rendering ----------------
-  function checksBadge(trace) {
-    if (!trace) return '';
-    if (trace.pending_confirmation) return '<span class="badge warn">待确认</span>';
-    if (trace.awaiting_slot) return '<span class="badge warn">待补充信息</span>';
-    const c = trace.checks;
-    if (!c || c.passed === null || c.passed === undefined) return '';
-    return c.passed ? '<span class="badge ok">评测通过</span>' : '<span class="badge bad">评测未通过</span>';
-  }
-
-  function renderInlineTrace(trace) {
-    if (!trace) return '';
-    const parts = [];
-    if (trace.skill_name || trace.route_reason) {
-      parts.push('<div class="tl-row"><span class="tl-dot"></span><div><b>路由</b> <span style="color:var(--muted)">' + esc(trace.route_reason || '') + '</span>' +
-        (trace.skill_name ? ' → <span class="chip">' + esc(trace.skill_name) + '</span>' : '') + '</div></div>');
-    }
-    (trace.tool_calls || []).forEach((c, i) => {
-      const argsStr = JSON.stringify(c.args || {});
-      const showArgs = argsStr && argsStr !== '{}' ? argsStr : '';
-      parts.push('<div class="tl-row' + (c.ok === false ? ' fail' : '') + '">' +
-        '<span class="tl-num">' + (i + 1) + '</span>' +
-        '<div style="flex:1;min-width:0">' +
-        '<div class="tl-title"><code class="tool-name">' + esc(c.name) + '</code>' +
-        (showArgs ? '<span class="tl-args">' + esc(showArgs) + '</span>' : '') +
-        '<span class="tl-state">' + (c.ok === false ? '✗' : '✓') + '</span></div>' +
-        '<div class="tl-summary">' + esc(c.summary || '') + '</div>' +
-        '</div></div>');
-    });
-    const checks = (trace.checks && trace.checks.checks) || [];
-    if (checks.length) {
-      parts.push('<div class="tl-checks">' + checks.map((ch) => {
-        const mark = ch.status === 'pass' ? '✓' : (ch.status === 'fail' ? '✗' : '–');
-        return '<span class="check-pill ' + esc(ch.status) + '" title="' + esc((ch.dimension || '') + ' · ' + (ch.detail || '')) + '">' + mark + ' ' + esc(ch.label) + '</span>';
-      }).join('') + '</div>');
-    }
-    if (trace.trace_id) {
-      parts.push('<button class="link-btn trace-open" type="button" data-trace-id="' + esc(trace.trace_id) + '">查看完整 Trace →</button>');
-    }
-    return '<div class="trace-inline" hidden>' + parts.join('') + '</div>';
-  }
-
   function assistantMessageHtml(m) {
-    const t = m.trace || null;
-    const meta = [];
-    if (t && t.skill_name) meta.push('<span class="chip">' + esc(t.skill_name) + '</span>');
-    if (t && (t.tool_calls || []).length) {
-      meta.push('<button class="trace-toggle" type="button">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>' +
-        '执行过程 · ' + t.tool_calls.length + ' 步' +
-        '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>');
-    }
-    if (t) meta.push(checksBadge(t));
-    if (t && t.latency_ms != null) meta.push('<span class="meta-latency">' + t.latency_ms + ' ms</span>');
-    meta.push('<span class="msg-time">' + esc(fmtFullTime(m.created_at)) + '</span>');
     return '<div class="msg assistant" data-msg-id="' + esc(m.id || '') + '">' +
       '<div class="avatar" aria-hidden="true">' + LOGO_SVG + '</div>' +
       '<div class="msg-body">' +
       '<div class="bubble assistant-bubble md">' + renderMarkdown(m.content || '') + '</div>' +
-      '<div class="msg-meta">' + meta.join('') + '</div>' +
-      renderInlineTrace(t) +
+      '<div class="msg-meta"><span class="msg-time">' + esc(fmtFullTime(m.created_at)) + '</span></div>' +
       '</div></div>';
   }
 
@@ -749,8 +683,7 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
     wrap.innerHTML =
       '<div class="avatar" aria-hidden="true">' + LOGO_SVG + '</div>' +
       '<div class="msg-body">' +
-      '<div class="stream-status"><span class="spinner"></span><span class="status-text">正在理解您的问题…</span></div>' +
-      '<div class="live-steps"></div>' +
+      '<div class="stream-status"><span class="spinner"></span><span class="status-text">正在为您处理…</span></div>' +
       '<div class="bubble assistant-bubble md" style="display:none"></div>' +
       '</div>';
     els.messages.appendChild(wrap);
@@ -763,96 +696,31 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
     if (el) el.textContent = text;
   }
 
-  function addLiveStep(pending, html, cls) {
-    const box = pending.querySelector('.live-steps');
-    if (!box) return null;
-    const row = document.createElement('div');
-    row.className = 'live-step' + (cls ? ' ' + cls : '');
-    row.innerHTML = html;
-    box.appendChild(row);
-    scrollToBottom(true);
-    return row;
-  }
-
   function handleRunEvent(ev, pending) {
     const d = ev.data || {};
     const type = ev.type;
-    if (type === 'route') {
-      if (d.action === 'run' || d.action === 'confirm') {
-        setStatus(pending, '已路由到技能「' + (d.skill_name || d.skill_id) + '」');
-        addLiveStep(pending, '<span class="li">→</span><span class="lsum">路由到技能 <b>' + esc(d.skill_name || '') + '</b><span style="color:var(--faint)"> · ' + esc(d.reason || '') + '</span></span>', 'ok');
-      } else if (d.action === 'cancel') {
-        setStatus(pending, '已取消待确认的操作');
-      } else {
-        setStatus(pending, '没有匹配到技能，准备给出引导…');
-      }
-    } else if (type === 'step_start') {
-      setStatus(pending, '正在执行：' + (d.title || d.tool || '步骤'));
-    } else if (type === 'tool_call') {
-      const argsStr = JSON.stringify(d.args || {});
-      const row = addLiveStep(pending,
-        '<span class="li">⚙</span><span class="lname">' + esc(d.name) + '</span>' +
-        '<span class="lsum">' + esc(d.title || '正在调用工具…') + '</span>' +
-        (argsStr && argsStr !== '{}' ? '<span class="largs">' + esc(argsStr) + '</span>' : ''), '');
-      if (row) row.dataset.callId = d.call_id || '';
-      setStatus(pending, '正在调用工具 ' + d.name + ' …');
-    } else if (type === 'tool_result') {
-      const rows = pending.querySelectorAll('.live-step');
-      let target = null;
-      rows.forEach((r) => { if (r.dataset.callId === d.call_id) target = r; });
-      const ok = d.ok !== false;
-      if (target) {
-        target.classList.add(ok ? 'ok' : 'warn');
-        const li = target.querySelector('.li');
-        if (li) li.textContent = ok ? '✓' : '!';
-        const sum = target.querySelector('.lsum');
-        if (sum) sum.textContent = d.summary || (ok ? '完成' : '失败');
-        const args = target.querySelector('.largs');
-        if (args) args.remove();
-      } else {
-        addLiveStep(pending, '<span class="li">' + (ok ? '✓' : '!') + '</span><span class="lname">' + esc(d.name) + '</span><span class="lsum">' + esc(d.summary || '') + '</span>', ok ? 'ok' : 'warn');
-      }
-      setStatus(pending, '工具返回，继续处理…');
-    } else if (type === 'step_skipped') {
-      addLiveStep(pending, '<span class="li">–</span><span class="lsum">跳过步骤「' + esc(d.title || '') + '」<span style="color:var(--faint)"> · ' + esc(d.reason || '') + '</span></span>', 'warn');
-    } else if (type === 'confirm') {
-      setStatus(pending, '等待您的确认…');
-    } else if (type === 'llm') {
-      addLiveStep(pending, '<span class="li">AI</span><span class="lsum">LLM 第 ' + (d.round || 1) + ' 轮' + ((d.tool_calls || []).length ? ' · 请求工具 ' + d.tool_calls.join('、') : '') + '</span>', '');
+    // 用户对话页只展示面向客户的回复；路由/技能/工具/LLM 轮次等执行细节属于内部观测信息，
+    // 统一在管理后台「运行记录」中查看，不在客户界面暴露。
+    if (type === 'confirm') {
+      setStatus(pending, '请确认是否继续…');
     } else if (type === 'answer') {
       const bubble = pending.querySelector('.assistant-bubble');
       if (bubble) {
         bubble.style.display = '';
         bubble.innerHTML = renderMarkdown(d.content || '');
       }
-      setStatus(pending, d.pending ? '等待您的确认…' : '回复已生成');
+      setStatus(pending, d.pending ? '等待您的确认…' : '');
       scrollToBottom(true);
-    } else if (type === 'error') {
-      addLiveStep(pending, '<span class="li">!</span><span class="lsum">' + esc(d.message || '发生错误') + '</span>', 'warn');
     }
   }
 
-  function finalizeAssistant(data, pendingEl, userText) {
+  function finalizeAssistant(data, pendingEl) {
     const createdAt = new Date().toISOString();
     const msg = {
       id: data.message_id || ('local-' + Date.now()),
       role: 'assistant',
       content: data.answer || '',
       created_at: createdAt,
-      trace: {
-        trace_id: data.trace_id,
-        skill_id: data.skill_id,
-        skill_name: data.skill_name,
-        route_reason: data.route_reason,
-        mode: data.mode,
-        latency_ms: data.latency_ms,
-        llm_rounds: data.llm_rounds,
-        tokens: data.tokens,
-        tool_calls: data.tool_calls || [],
-        checks: data.checks || null,
-        pending_confirmation: !!data.pending_confirmation,
-        awaiting_slot: !!data.awaiting_slot,
-      },
     };
     state.messages.push(msg);
     pendingEl.insertAdjacentHTML('afterend', assistantMessageHtml(msg));
@@ -951,108 +819,6 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
     }
   }
 
-  // ---------------- trace drawer ----------------
-  function eventSummary(ev) {
-    const d = ev.data || {};
-    const type = ev.type;
-    switch (type) {
-      case 'route': {
-        const actionText = { run: '路由', confirm: '确认上一轮操作', cancel: '取消上一轮操作', clarify: '澄清追问' }[d.action] || '路由';
-        return '<b>' + actionText + '</b>' + (d.skill_name ? ' → <code>' + esc(d.skill_name) + '</code>' : '') + (d.reason ? ' <span style="color:var(--muted)">· ' + esc(d.reason) + '</span>' : '');
-      }
-      case 'step_start': return '开始步骤：<b>' + esc(d.title || d.tool || '') + '</b>';
-      case 'step_skipped': return '跳过步骤：' + esc(d.title || '') + ' <span style="color:var(--muted)">· ' + esc(d.reason || '') + '</span>';
-      case 'tool_call': return '调用 <code>' + esc(d.name) + '</code><div class="ev-json">' + esc(JSON.stringify(d.args || {})) + '</div>';
-      case 'tool_result': return (d.ok === false ? '返回失败：' : '返回：') + esc(d.summary || '') + '<div class="ev-json">' + esc(JSON.stringify(d.result || {}).slice(0, 160)) + '</div>';
-      case 'confirm': return '写操作确认：<b>' + esc(d.title || d.action || '') + '</b>';
-      case 'llm': return 'LLM 第 ' + (d.round || 1) + ' 轮' + ((d.tool_calls || []).length ? ' · 请求工具 ' + esc(d.tool_calls.join('、')) : '') + (d.content_preview ? ' <span style="color:var(--muted)">· ' + esc(d.content_preview.slice(0, 80)) + '</span>' : '');
-      case 'answer': return (d.pending ? '等待确认：' : '生成回复：') + '<span style="color:var(--muted)">' + esc((d.content || '').slice(0, 80).replace(/\n/g, ' ')) + '…</span>';
-      case 'error': return '<span style="color:#b42318">' + esc(d.message || '错误') + '</span>';
-      default: return esc(type);
-    }
-  }
-
-  function renderTraceDetail(trace) {
-    const checks = trace.checks || {};
-    const checkList = checks.checks || [];
-    const toolCalls = trace.tool_calls || [];
-    const metrics = [
-      ['总耗时', (trace.latency_ms != null ? trace.latency_ms + ' ms' : '—')],
-      ['首字 / TTFT', (trace.ttft_ms != null ? trace.ttft_ms + ' ms' : '—')],
-      ['LLM 轮次', (trace.llm_rounds != null ? trace.llm_rounds : 0)],
-      ['Token', ((trace.tokens && trace.tokens.total) || 0)],
-      ['工具调用', toolCalls.length + ' 次'],
-      ['模式', trace.mode === 'llm' ? '在线 LLM' : 'SOP 规则'],
-    ];
-    let html = '<div class="trace-metrics">' + metrics.map((m) =>
-      '<div class="tm-card"><div class="tm-label">' + esc(m[0]) + '</div><div class="tm-value">' + esc(m[1]) + '</div></div>').join('') + '</div>';
-
-    // 路由
-    html += '<div class="detail-section"><h3>路由</h3>' +
-      '<div style="font-size:13px;line-height:1.7">' +
-      (trace.skill_name ? '<span class="chip">' + esc(trace.skill_name) + '</span> <span style="color:var(--faint);font-family:monospace;font-size:11px">' + esc(trace.skill_id || '') + '</span>' : '<span class="badge muted">未命中技能</span>') +
-      '<div style="color:var(--muted);margin-top:4px">' + esc(trace.route_reason || '') + '</div></div></div>';
-
-    // 评测检查
-    html += '<div class="detail-section"><h3>评测检查</h3>';
-    if (trace.pending_confirmation) {
-      html += '<div class="verdict warn">⏳ 等待用户确认写操作，本轮暂不评测</div>';
-    } else if (trace.awaiting_slot) {
-      html += '<div class="verdict warn">⏳ 已向用户追问补充订单信息，本轮暂不评测</div>';
-    } else if (checks.passed === true) {
-      html += '<div class="verdict ok">✓ 评测通过 · 得分 ' + Math.round((checks.score || 0) * 100) + '%</div>';
-    } else if (checks.passed === false) {
-      html += '<div class="verdict bad">✗ 评测未通过 · 得分 ' + Math.round((checks.score || 0) * 100) + '%</div>';
-    } else {
-      html += '<div class="verdict warn">— 未命中技能，未做任务评测</div>';
-    }
-    checkList.forEach((c) => {
-      const icon = c.status === 'pass' ? '✓' : (c.status === 'fail' ? '✗' : '–');
-      html += '<div class="check-item"><span class="ci-icon ' + esc(c.status) + '">' + icon + '</span>' +
-        '<div><div><span class="ci-label">' + esc(c.label) + '</span><span class="ci-dim">' + esc(c.dimension || '') + '</span></div>' +
-        '<div class="ci-detail">' + esc(c.detail || '') + '</div></div></div>';
-    });
-    html += '</div>';
-
-    // 时间线
-    html += '<div class="detail-section"><h3>执行时间线</h3>';
-    (trace.events || []).forEach((ev) => {
-      html += '<div class="ev-row"><div class="ev-ms">+' + (ev.elapsed_ms || 0) + 'ms</div>' +
-        '<div class="ev-ico">' + ({ route: '→', tool_call: '⚙', tool_result: '✓', confirm: '?', answer: '💬', error: '!', llm: 'AI', step_start: '▸', step_skipped: '–' }[ev.type] || '·') + '</div>' +
-        '<div class="ev-body">' + eventSummary(ev) + '</div></div>';
-    });
-    if (!(trace.events || []).length) html += '<div style="color:var(--faint);font-size:12px">暂无事件</div>';
-    html += '</div>';
-
-    // 原始 JSON
-    html += '<div class="detail-section"><details class="raw-details"><summary>查看原始 JSON</summary><pre class="raw">' + esc(JSON.stringify(trace, null, 2)) + '</pre></details></div>';
-    return html;
-  }
-
-  async function openTrace(traceId) {
-    els.drawerTitle.textContent = '运行 Trace';
-    els.drawerSub.textContent = traceId;
-    els.drawerBody.innerHTML = '<div style="padding:30px;text-align:center;color:var(--muted)">加载中…</div>';
-    openDrawer();
-    try {
-      const trace = await api('/api/traces/' + encodeURIComponent(traceId));
-      els.drawerSub.textContent = trace.id + ' · ' + fmtFullTime(trace.created_at);
-      els.drawerBody.innerHTML = renderTraceDetail(trace);
-    } catch (e) {
-      els.drawerBody.innerHTML = '<div style="padding:30px;text-align:center;color:#b42318">' + esc(e.message || '加载失败') + '</div>';
-    }
-  }
-
-  function openDrawer() {
-    els.drawer.classList.add('open');
-    els.backdrop.classList.add('show');
-  }
-
-  function closeDrawer() {
-    els.drawer.classList.remove('open');
-    els.backdrop.classList.remove('show');
-  }
-
   // ---------------- events ----------------
   function autoResize() {
     els.input.style.height = 'auto';
@@ -1075,21 +841,6 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
       if (s) sendMessage(s.dataset.prompt || '');
     });
 
-    els.messages.addEventListener('click', (e) => {
-      const toggle = e.target.closest('.trace-toggle');
-      if (toggle) {
-        const body = toggle.closest('.msg-body');
-        const inline = body && body.querySelector('.trace-inline');
-        if (inline) {
-          inline.hidden = !inline.hidden;
-          toggle.classList.toggle('open', !inline.hidden);
-        }
-        return;
-      }
-      const opener = e.target.closest('.trace-open');
-      if (opener) openTrace(opener.dataset.traceId);
-    });
-
     els.input.addEventListener('input', () => { autoResize(); updateSendState(); });
     els.input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -1099,9 +850,8 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--mut
     });
     els.sendBtn.addEventListener('click', () => sendMessage(els.input.value));
 
-    els.drawerClose.addEventListener('click', closeDrawer);
-    els.backdrop.addEventListener('click', () => { closeDrawer(); els.sidebar.classList.remove('open'); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+    els.backdrop.addEventListener('click', () => { els.sidebar.classList.remove('open'); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') els.sidebar.classList.remove('open'); });
   }
 
   function applyModeUI(mode, model) {
